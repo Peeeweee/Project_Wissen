@@ -21,6 +21,7 @@ export function App() {
     setStudyPlan,
     switchCourse,
     deleteCourse,
+    updateCourseDetails,
     toggleStudyTask,
     addQuestions,
     recordQuizAttempt,
@@ -199,6 +200,7 @@ export function App() {
             onOpenNewTopic={() => setShowNewTopicModal(true)}
             onSwitchCourse={switchCourse}
             onDeleteCourse={deleteCourse}
+            onUpdateCourse={updateCourseDetails}
             onDeleteMaterial={deleteMaterial}
             onQuizFromMaterial={handleQuizFromMaterial}
             onUpdateSettings={updateSettings}

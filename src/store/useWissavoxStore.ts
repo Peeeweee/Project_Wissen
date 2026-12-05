@@ -211,6 +211,35 @@ export function useWissavoxStore() {
     });
   }, []);
 
+  const updateCourseDetails = useCallback(
+    (
+      courseId: string,
+      patch: Partial<
+        Pick<
+          StudyPlan,
+          'examName' | 'targetScore' | 'examDate' | 'dailyMinutes' | 'summary'
+        >
+      >
+    ) => {
+      setState((prev) => {
+        const updatedCourses = prev.savedCourses.map((c) =>
+          c.id === courseId ? { ...c, ...patch } : c
+        );
+        const isCurrent = prev.studyPlan.id === courseId;
+        const nextPlan = isCurrent ? { ...prev.studyPlan, ...patch } : prev.studyPlan;
+        return {
+          ...prev,
+          savedCourses: updatedCourses,
+          studyPlan: nextPlan,
+          settings: isCurrent && patch.examName
+            ? { ...prev.settings, activeExam: patch.examName }
+            : prev.settings,
+        };
+      });
+    },
+    []
+  );
+
   const toggleStudyTask = useCallback((dayId: string, taskId: string) => {
     setState((prev) => {
       let gained = 0;
@@ -397,6 +426,7 @@ export function useWissavoxStore() {
     setStudyPlan,
     switchCourse,
     deleteCourse,
+    updateCourseDetails,
     toggleStudyTask,
     addQuestions,
     recordQuizAttempt,

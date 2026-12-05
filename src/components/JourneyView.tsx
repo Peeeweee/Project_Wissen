@@ -1,16 +1,21 @@
 import React, { useState } from 'react';
 import {
   BookOpen,
+  Calendar,
   Check,
   ChevronDown,
+  Clock,
   FileText,
   Layers,
+  Pencil,
   Play,
   Plus,
   Sparkles,
   Star,
+  Target,
   Trash2,
   Trophy,
+  X,
 } from 'lucide-react';
 import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
 import type {
@@ -36,6 +41,15 @@ interface JourneyViewProps {
   onOpenNewTopic: () => void;
   onSwitchCourse: (courseId: string) => void;
   onDeleteCourse: (courseId: string) => void;
+  onUpdateCourse: (
+    courseId: string,
+    patch: Partial<
+      Pick<
+        StudyPlan,
+        'examName' | 'targetScore' | 'examDate' | 'dailyMinutes' | 'summary'
+      >
+    >
+  ) => void;
   onDeleteMaterial: (materialId: string) => void;
   onQuizFromMaterial: (material: StudyMaterial) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
@@ -124,6 +138,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   onOpenNewTopic,
   onSwitchCourse,
   onDeleteCourse,
+  onUpdateCourse,
   onDeleteMaterial,
   onQuizFromMaterial,
   onUpdateSettings,
@@ -131,6 +146,34 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   onGoToReview,
 }) => {
   const [showNotesDrawer, setShowNotesDrawer] = useState(false);
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editTarget, setEditTarget] = useState('');
+  const [editDate, setEditDate] = useState('');
+  const [editMinutes, setEditMinutes] = useState(30);
+  const [editSummary, setEditSummary] = useState('');
+
+  const openCourseEditor = (course: StudyPlan) => {
+    setEditingCourseId(course.id);
+    setEditName(course.examName);
+    setEditTarget(course.targetScore);
+    setEditDate(course.examDate);
+    setEditMinutes(course.dailyMinutes || 30);
+    setEditSummary(course.summary || '');
+  };
+
+  const handleSaveCourseEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCourseId || !editName.trim()) return;
+    onUpdateCourse(editingCourseId, {
+      examName: editName.trim(),
+      targetScore: editTarget.trim() || '90%+',
+      examDate: editDate,
+      dailyMinutes: Number(editMinutes) || 30,
+      summary: editSummary.trim(),
+    });
+    setEditingCourseId(null);
+  };
 
   const { option: attitudeOpt } = getAttitudeConfig(
     settings.tutorAttitude,
@@ -239,19 +282,32 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                         </div>
                       </div>
 
-                      {savedCourses.length > 1 && (
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onDeleteCourse(course.id);
+                            openCourseEditor(course);
                           }}
-                          title="Delete course"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 shrink-0 opacity-70 group-hover:opacity-100 transition-opacity"
+                          title="Rename or edit course details"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 transition-colors"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                        {savedCourses.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteCourse(course.id);
+                            }}
+                            title="Delete course"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Progress Bar */}
@@ -296,6 +352,146 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               );
             })}
           </div>
+
+          {/* Dedicated "Edit Course Details" UI Card */}
+          {editingCourseId && (
+            <form
+              onSubmit={handleSaveCourseEdit}
+              className={`rounded-3xl border-2 border-indigo-400 dark:border-indigo-500/70 p-5 sm:p-6 space-y-4 shadow-lg ${cardClass}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                    <Pencil className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-display font-extrabold text-base">
+                      Edit Course Details
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Rename your course, set your exam date, target score, or study summary
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingCourseId(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-stone-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                    Course Title
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="e.g., AN.BIO 413 — Developmental Zoology"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border-2 text-sm font-semibold focus:outline-none focus:border-indigo-500 ${
+                      darkMode
+                        ? 'bg-slate-800 border-slate-700 text-white'
+                        : 'bg-stone-50 border-stone-200 text-slate-900'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                    <Target className="w-3 h-3 text-indigo-500" />
+                    Target Score
+                  </label>
+                  <input
+                    type="text"
+                    value={editTarget}
+                    onChange={(e) => setEditTarget(e.target.value)}
+                    placeholder="e.g., 92%+"
+                    className={`w-full px-3.5 py-2 rounded-xl border-2 text-xs font-semibold focus:outline-none focus:border-indigo-500 ${
+                      darkMode
+                        ? 'bg-slate-800 border-slate-700 text-white'
+                        : 'bg-stone-50 border-stone-200 text-slate-900'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                    <Calendar className="w-3 h-3 text-indigo-500" />
+                    Exam Date
+                  </label>
+                  <input
+                    type="date"
+                    value={editDate}
+                    onChange={(e) => setEditDate(e.target.value)}
+                    className={`w-full px-3.5 py-2 rounded-xl border-2 text-xs font-semibold focus:outline-none focus:border-indigo-500 ${
+                      darkMode
+                        ? 'bg-slate-800 border-slate-700 text-white'
+                        : 'bg-stone-50 border-stone-200 text-slate-900'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                    <Clock className="w-3 h-3 text-indigo-500" />
+                    Daily Study Goal
+                  </label>
+                  <select
+                    value={editMinutes}
+                    onChange={(e) => setEditMinutes(Number(e.target.value))}
+                    className={`w-full px-3.5 py-2 rounded-xl border-2 text-xs font-semibold focus:outline-none focus:border-indigo-500 ${
+                      darkMode
+                        ? 'bg-slate-800 border-slate-700 text-white'
+                        : 'bg-stone-50 border-stone-200 text-slate-900'
+                    }`}
+                  >
+                    <option value={15}>15 min / day (Quick)</option>
+                    <option value={30}>30 min / day (Balanced)</option>
+                    <option value={45}>45 min / day (Focused)</option>
+                    <option value={60}>60 min / day (Intensive)</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
+                    Course Notes / Summary
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editSummary}
+                    onChange={(e) => setEditSummary(e.target.value)}
+                    placeholder="Short description of what this course covers..."
+                    className={`w-full px-3.5 py-2 rounded-xl border-2 text-xs focus:outline-none focus:border-indigo-500 ${
+                      darkMode
+                        ? 'bg-slate-800 border-slate-700 text-white'
+                        : 'bg-stone-50 border-stone-200 text-slate-900'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditingCourseId(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-stone-100 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-3d px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 border-b-3 border-indigo-800 text-white text-xs font-extrabold"
+                >
+                  Save Course Details
+                </button>
+              </div>
+            </form>
+          )}
         </section>
 
         {/* Themed Biome Map Units with Connected Cubic Bézier SVG Trails */}
