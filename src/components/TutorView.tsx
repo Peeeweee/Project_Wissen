@@ -92,6 +92,8 @@ export const TutorView: React.FC<TutorViewProps> = ({
   const [audioLevel, setAudioLevel] = useState(0);
   const [recording, setRecording] = useState(false);
   const [speechDetected, setSpeechDetected] = useState(false);
+  const [liveCaption, setLiveCaption] = useState('');
+  const [speedStats, setSpeedStats] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [handsFreeActive, setHandsFreeActive] = useState(false);
@@ -215,15 +217,27 @@ export const TutorView: React.FC<TutorViewProps> = ({
     try {
       setRecording(true);
       setSpeechDetected(false);
+      setLiveCaption('');
+      setSpeedStats(null);
 
       const handle = await startVadRecording({
         autoStopOnSilence: useAutoStop,
-        silenceDurationMs: 1350,
+        silenceDurationMs: 1250,
+        lang:
+          settings.tutorLanguage === 'tagalog' ||
+          settings.tutorLanguage === 'taglish'
+            ? 'fil-PH'
+            : 'en-US',
         onMicLevel: (lvl) => setAudioLevel(lvl),
+        onLiveTranscript: (txt) => {
+          setLiveCaption(txt);
+          setSpeechDetected(true);
+        },
         onSpeechDetected: () => setSpeechDetected(true),
         onEmpty: () => {
           setRecording(false);
           setSpeechDetected(false);
+          setLiveCaption('');
           setAudioLevel(0);
           if (mode === 'voice-call' && handsFreeActiveRef.current) {
             setMicError('Mic captured silence — check your browser mic input or type below.');
@@ -235,38 +249,49 @@ export const TutorView: React.FC<TutorViewProps> = ({
             );
           }
         },
-        onComplete: async (blob) => {
+        onComplete: async (blob, liveTranscript) => {
           setRecording(false);
           setSpeechDetected(false);
           setAudioLevel(0);
           vadHandleRef.current = null;
 
-          setTranscribing(true);
-          try {
-            const transcript = await transcribeAudioBlob(blob);
-            if (!transcript) {
-              setMicError("Couldn't catch any words — try speaking closer to your mic.");
+          const sttStart = performance.now();
+          let transcript = (liveTranscript || '').trim();
+          let sttMs = 0;
+
+          if (!transcript) {
+            setTranscribing(true);
+            try {
+              transcript = await transcribeAudioBlob(blob);
+              sttMs = Math.round(performance.now() - sttStart);
+            } catch (err) {
+              setMicError(
+                err instanceof Error ? err.message : 'Voice transcription failed.'
+              );
               setHandsFreeActive(false);
               handsFreeActiveRef.current = false;
+              setTranscribing(false);
               return;
+            } finally {
+              setTranscribing(false);
             }
+          }
 
-            if (mode === 'voice-call') {
-              void sendMessage(transcript, true);
-            } else if (mode === 'feynman') {
-              setFeynmanInput(transcript);
-              void handleFeynmanGrade(transcript);
-            } else {
-              setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
-            }
-          } catch (err) {
-            setMicError(
-              err instanceof Error ? err.message : 'Voice transcription failed.'
-            );
+          setLiveCaption('');
+          if (!transcript) {
+            setMicError("Couldn't catch any words — try speaking closer to your mic.");
             setHandsFreeActive(false);
             handsFreeActiveRef.current = false;
-          } finally {
-            setTranscribing(false);
+            return;
+          }
+
+          if (mode === 'voice-call') {
+            void sendMessage(transcript, true, undefined, sttMs);
+          } else if (mode === 'feynman') {
+            setFeynmanInput(transcript);
+            void handleFeynmanGrade(transcript);
+          } else {
+            setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
           }
         },
       });
@@ -285,7 +310,8 @@ export const TutorView: React.FC<TutorViewProps> = ({
   const sendMessage = async (
     textOverride?: string,
     autoSpeakReply = false,
-    materialIdOverride?: string
+    materialIdOverride?: string,
+    sttMs?: number
   ) => {
     unlockAudioPlayback();
     const content = (textOverride ?? input).trim();
@@ -304,6 +330,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
 
     onAppendMessages([userMsg]);
 
+    const aiStart = performance.now();
     try {
       const matId = materialIdOverride ?? selectedMaterialId;
       const mat = materials.find((m) => m.id === matId);
@@ -317,6 +344,8 @@ export const TutorView: React.FC<TutorViewProps> = ({
         materialContext: mat?.content,
       });
 
+      const aiMs = Math.round(performance.now() - aiStart);
+
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
@@ -326,19 +355,37 @@ export const TutorView: React.FC<TutorViewProps> = ({
       onAppendMessages([assistantMsg]);
 
       if ((autoSpeakReply || viewModeRef.current === 'voice') && voiceEnabled) {
-        speakText(assistantMsg.id, assistantMsg.content, () => {
-          // Continuous Hands-Free Call Loop: automatically listen for the user's next turn!
-          if (
-            handsFreeActiveRef.current &&
-            viewModeRef.current === 'voice'
-          ) {
-            setTimeout(() => {
-              if (handsFreeActiveRef.current && viewModeRef.current === 'voice') {
-                void startListening('voice-call');
-              }
-            }, 350);
-          }
+        const ttsStart = performance.now();
+        void speakAsVoxa(assistantMsg.content, {
+          voice: settings.voxaVoice || 'Zephyr',
+          styleDirection: currentAttitude.option.voiceStyle,
+          rate: currentAttitude.option.speechRate,
+          pitch: currentAttitude.option.speechPitch,
+          kaggleTtsUrl: settings.kaggleTtsUrl || undefined,
+          onStart: () => {
+            const ttsMs = Math.round(performance.now() - ttsStart);
+            setSpeakingId(assistantMsg.id);
+            const sttLabel =
+              sttMs !== undefined ? `STT ${(sttMs / 1000).toFixed(1)}s • ` : '';
+            setSpeedStats(
+              `⚡ ${sttLabel}AI ${(aiMs / 1000).toFixed(1)}s • Voice ${(ttsMs / 1000).toFixed(1)}s`
+            );
+          },
+          onAudioLevel: (lvl) => setAudioLevel(lvl),
+          onEnd: () => {
+            setSpeakingId(null);
+            setAudioLevel(0);
+            if (handsFreeActiveRef.current && viewModeRef.current === 'voice') {
+              setTimeout(() => {
+                if (handsFreeActiveRef.current && viewModeRef.current === 'voice') {
+                  void startListening('voice-call');
+                }
+              }, 350);
+            }
+          },
         });
+      } else {
+        setSpeedStats(`⚡ AI ${(aiMs / 1000).toFixed(1)}s`);
       }
     } catch {
       onAppendMessages([
@@ -720,18 +767,38 @@ export const TutorView: React.FC<TutorViewProps> = ({
             )}
           </div>
 
-          {/* Live Mic Signal Bar when recording so user sees real audio input */}
+          {/* Live Word-for-Word Transcription + Mic Signal Bar when recording */}
           {recording && (
-            <div className="w-48 space-y-1">
-              <div className="w-full h-2 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
+            <div className="w-full max-w-md space-y-2">
+              <div className="w-48 mx-auto h-2 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
                 <div
                   className="h-full bg-gradient-to-r from-emerald-400 to-rose-500 transition-all duration-75"
                   style={{ width: `${Math.max(4, Math.round(audioLevel * 100))}%` }}
                 />
               </div>
-              <div className="text-[10px] font-bold text-slate-400">
-                {audioLevel > 0.05 ? 'Mic signal detected ✓' : 'Speak closer to mic...'}
+              <div
+                className={`px-4 py-2.5 rounded-2xl border text-sm font-semibold min-h-[42px] flex items-center justify-center ${
+                  darkMode
+                    ? 'bg-slate-800/80 border-indigo-500/40 text-indigo-200'
+                    : 'bg-indigo-50/70 border-indigo-200 text-indigo-900'
+                }`}
+              >
+                {liveCaption ? (
+                  <span>&ldquo;{liveCaption}&rdquo;</span>
+                ) : (
+                  <span className="text-xs text-slate-400">
+                    {audioLevel > 0.05
+                      ? '🎙️ Hearing your voice (Whisper will transcribe on Stop)...'
+                      : 'Speak into your mic — words appear here live...'}
+                  </span>
+                )}
               </div>
+            </div>
+          )}
+
+          {speedStats && !recording && (
+            <div className="text-[11px] font-bold text-slate-400">
+              {speedStats}
             </div>
           )}
 

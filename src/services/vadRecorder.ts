@@ -4,17 +4,20 @@ export interface VadRecorderHandle {
 }
 
 /**
- * Reliable Web Audio + MediaRecorder voice capture.
- * Creates/resumes AudioContext synchronously BEFORE getUserMedia so Brave/Safari never block it,
- * and NEVER falsely drops manual Tap-to-Talk recordings when an analyser is suspended.
+ * Hybrid Web Audio + MediaRecorder + Live Word-for-Word SpeechRecognition capture.
+ * - Shows live word-for-word captions as you speak (`onLiveTranscript`)
+ * - If live speech recognition captures words cleanly, returns `liveTranscript` immediately (0ms!)
+ * - Otherwise seamlessly falls back to `blob` for Whisper Large v3 Turbo transcription!
  */
 export async function startVadRecording(options: {
   autoStopOnSilence: boolean;
   silenceDurationMs?: number;
   speechThreshold?: number;
+  lang?: string;
   onMicLevel?: (level: number) => void;
+  onLiveTranscript?: (text: string) => void;
   onSpeechDetected?: () => void;
-  onComplete: (blob: Blob) => void;
+  onComplete: (blob: Blob, liveTranscript?: string) => void;
   onEmpty?: () => void;
 }): Promise<VadRecorderHandle> {
   // Create AudioContext SYNCHRONOUSLY inside the click gesture before any await!
@@ -32,6 +35,44 @@ export async function startVadRecording(options: {
     }
   } catch {
     ctx = null;
+  }
+
+  // Start optional parallel browser SpeechRecognition for real-time word-for-word captions!
+  let liveTranscriptText = '';
+  let recognition: { stop: () => void; abort: () => void } | null = null;
+  try {
+    const SpeechRec =
+      (window as unknown as Record<string, unknown>).SpeechRecognition ||
+      (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+    if (SpeechRec) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const rec = new (SpeechRec as any)();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = options.lang || 'en-US';
+      rec.onresult = (event: {
+        results: ArrayLike<{
+          isFinal: boolean;
+          0: { transcript: string };
+        }>;
+      }) => {
+        let full = '';
+        for (let i = 0; i < event.results.length; i++) {
+          full += event.results[i][0].transcript;
+        }
+        liveTranscriptText = full.trim();
+        if (liveTranscriptText) {
+          options.onLiveTranscript?.(liveTranscriptText);
+        }
+      };
+      rec.onerror = () => {
+        // Silently ignore if Brave Shields blocks browser SpeechRecognition; Whisper fallback handles it
+      };
+      rec.start();
+      recognition = rec;
+    }
+  } catch {
+    recognition = null;
   }
 
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -80,6 +121,12 @@ export async function startVadRecording(options: {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
+    try {
+      recognition?.stop();
+    } catch {
+      // ignore
+    }
+    recognition = null;
     options.onMicLevel?.(0);
     stream.getTracks().forEach((t) => t.stop());
     if (ctx && ctx.state !== 'closed') {
@@ -92,14 +139,15 @@ export async function startVadRecording(options: {
   };
 
   recorder.onstop = () => {
+    const capturedLive = liveTranscriptText.trim();
     cleanup();
     if (cancelled) return;
     const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-    if (blob.size < 350) {
+    if (blob.size < 350 && !capturedLive) {
       options.onEmpty?.();
       return;
     }
-    options.onComplete(blob);
+    options.onComplete(blob, capturedLive || undefined);
   };
 
   const stopInternal = () => {
@@ -162,6 +210,11 @@ export async function startVadRecording(options: {
     stopNow: () => stopInternal(),
     cancel: () => {
       cancelled = true;
+      try {
+        recognition?.abort();
+      } catch {
+        // ignore
+      }
       stopInternal();
     },
   };

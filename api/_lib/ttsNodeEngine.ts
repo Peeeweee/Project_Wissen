@@ -89,11 +89,12 @@ export async function synthesizeBestNeuralSpeech(params: {
 
   const edgeVoice = EDGE_VOICE_MAP[voiceKey];
 
-  const ratePct = Math.round(((params.rate ?? 1.05) - 1) * 100);
+  const ratePct = Math.round(((params.rate ?? 1.08) - 1) * 100);
   const rateStr = `${ratePct >= 0 ? '+' : ''}${Math.max(-25, Math.min(35, ratePct))}%`;
   const pitchHz = Math.round(((params.pitch ?? 1.0) - 1) * 35);
   const pitchStr = `${pitchHz >= 0 ? '+' : ''}${Math.max(-15, Math.min(15, pitchHz))}Hz`;
 
+  // Use lightweight 24kHz 48kbps MP3 + tight socket lifecycle for fastest serverless TTS
   const tts = new MsEdgeTTS();
   try {
     await tts.setMetadata(

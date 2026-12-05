@@ -291,17 +291,27 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       setBanterRecording(true);
       const handle = await startVadRecording({
         autoStopOnSilence: false,
-        onComplete: async (blob) => {
+        lang:
+          settings.tutorLanguage === 'tagalog' ||
+          settings.tutorLanguage === 'taglish'
+            ? 'fil-PH'
+            : 'en-US',
+        onLiveTranscript: (txt) => setFollowUpInput(txt),
+        onComplete: async (blob, liveTranscript) => {
           setBanterRecording(false);
           banterVadRef.current = null;
-          setBanterTranscribing(true);
-          try {
-            const spoken = await transcribeAudioBlob(blob);
-            if (spoken) {
-              void triggerMissedCoaching(q, chosenIdx, spoken);
+          let spoken = (liveTranscript || '').trim();
+          if (!spoken) {
+            setBanterTranscribing(true);
+            try {
+              spoken = await transcribeAudioBlob(blob);
+            } finally {
+              setBanterTranscribing(false);
             }
-          } finally {
-            setBanterTranscribing(false);
+          }
+          setFollowUpInput('');
+          if (spoken) {
+            void triggerMissedCoaching(q, chosenIdx, spoken);
           }
         },
         onEmpty: () => {

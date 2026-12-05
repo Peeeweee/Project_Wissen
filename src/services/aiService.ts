@@ -98,7 +98,7 @@ async function callAiRaw(
     options?.preferFastGroq && baseProvider === 'auto' ? 'groq' : baseProvider;
   const model =
     options?.preferFastGroq && baseProvider === 'auto'
-      ? 'openai/gpt-oss-120b'
+      ? 'openai/gpt-oss-20b'
       : settings.aiModel || 'auto';
   const clientApiKey = getClientKeyForProvider(settings, provider);
 
