@@ -17,13 +17,18 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ADMIN_PROVIDERS, AI_MODEL_CATALOG } from '../data/aiModels';
-import { TUTOR_ATTITUDES, VOXA_VOICES } from '../data/tutorAttitudes';
+import {
+  TUTOR_ATTITUDES,
+  TUTOR_LANGUAGES,
+  VOXA_VOICES,
+} from '../data/tutorAttitudes';
 import { fetchServerAiStatus, testAiConnection } from '../services/aiService';
-import { speakAsVoxa } from '../services/speechService';
+import { speakAsVoxa, unlockAudioPlayback } from '../services/speechService';
 import type {
   AiProviderId,
   AppSettings,
   TutorAttitudeId,
+  TutorLanguageId,
   VoxaVoiceId,
 } from '../types';
 
@@ -56,7 +61,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     settings.customAttitude || ''
   );
   const [voxaVoice, setVoxaVoice] = useState<VoxaVoiceId>(
-    settings.voxaVoice || 'Puck'
+    settings.voxaVoice || 'Zephyr'
+  );
+  const [tutorLanguage, setTutorLanguage] = useState<TutorLanguageId>(
+    settings.tutorLanguage || 'english'
   );
   const [ollamaUrl, setOllamaUrl] = useState(
     settings.ollamaUrl || 'http://localhost:11434'
@@ -86,7 +94,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setStudentName(settings.studentName);
     setTutorAttitude(settings.tutorAttitude || 'encouraging');
     setCustomAttitude(settings.customAttitude || '');
-    setVoxaVoice(settings.voxaVoice || 'Puck');
+    setVoxaVoice(settings.voxaVoice || 'Zephyr');
+    setTutorLanguage(settings.tutorLanguage || 'english');
     setTestResult(null);
     void fetchServerAiStatus().then((st) => {
       if (st.serverProviders) setServerProviders(st.serverProviders);
@@ -105,6 +114,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     tutorAttitude,
     customAttitude: customAttitude.trim(),
     voxaVoice,
+    tutorLanguage,
     ollamaUrl: ollamaUrl.trim() || 'http://localhost:11434',
     adminKeys,
     geminiApiKey: adminKeys.gemini || '',
@@ -282,12 +292,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </label>
               <button
                 type="button"
-                onClick={() =>
-                  void speakAsVoxa(
-                    `Hey ${studentName || 'there'}! I'm ${voxaVoice}, ready to help you crush your exams!`,
-                    { voice: voxaVoice, styleDirection: 'cheerfully and energetically' }
-                  )
-                }
+                onClick={() => {
+                  unlockAudioPlayback();
+                  const sample =
+                    voxaVoice === 'Blessica' || voxaVoice === 'Angelo'
+                      ? `Uy ${studentName || 'bes'}! Ready ka na ba? Let's crush your exams today!`
+                      : `Hey ${studentName || 'there'}! Ready to crush your exams today?`;
+                  void speakAsVoxa(sample, {
+                    voice: voxaVoice,
+                    styleDirection: 'cheerfully and energetically',
+                  });
+                }}
                 className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
               >
                 <Volume2 className="w-3.5 h-3.5" />
@@ -320,6 +335,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          <hr className="border-slate-200 dark:border-slate-800" />
+
+          {/* Language & Slang Mode */}
+          <div className="space-y-2">
+            <label className="text-sm font-semibold block">
+              Language &amp; Accent Style
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {TUTOR_LANGUAGES.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => {
+                    setTutorLanguage(l.id);
+                    if (
+                      (l.id === 'taglish' || l.id === 'tagalog' || l.id === 'conyo') &&
+                      voxaVoice !== 'Blessica' &&
+                      voxaVoice !== 'Angelo'
+                    ) {
+                      setVoxaVoice('Blessica');
+                    }
+                  }}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    tutorLanguage === l.id
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200'
+                      : settings.darkMode
+                      ? 'border-slate-800 bg-slate-800/40 text-slate-300'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  {l.emoji} {l.label}
+                </button>
+              ))}
             </div>
           </div>
 

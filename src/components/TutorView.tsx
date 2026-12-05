@@ -14,6 +14,7 @@ import {
 import {
   getAttitudeConfig,
   TUTOR_ATTITUDES,
+  TUTOR_LANGUAGES,
   VOXA_VOICES,
 } from '../data/tutorAttitudes';
 import { askTutor } from '../services/aiService';
@@ -28,6 +29,7 @@ import type {
   ChatMessage,
   StudyMaterial,
   TutorAttitudeId,
+  TutorLanguageId,
   VoxaVoiceId,
   WeakArea,
 } from '../types';
@@ -402,6 +404,34 @@ export const TutorView: React.FC<TutorViewProps> = ({
               Text Chat
             </button>
           </div>
+
+          <select
+            aria-label="Language"
+            value={settings.tutorLanguage || 'english'}
+            onChange={(e) => {
+              const lang = e.target.value as TutorLanguageId;
+              const patch: Partial<AppSettings> = { tutorLanguage: lang };
+              if (
+                (lang === 'taglish' || lang === 'tagalog' || lang === 'conyo') &&
+                settings.voxaVoice !== 'Blessica' &&
+                settings.voxaVoice !== 'Angelo'
+              ) {
+                patch.voxaVoice = 'Blessica';
+              }
+              onUpdateSettings(patch);
+            }}
+            className={`px-3 py-2 rounded-xl border text-xs font-semibold ${
+              darkMode
+                ? 'bg-slate-900 border-slate-700 text-slate-200'
+                : 'bg-white border-stone-200 text-slate-700'
+            }`}
+          >
+            {TUTOR_LANGUAGES.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.emoji} {l.label}
+              </option>
+            ))}
+          </select>
 
           <select
             aria-label="Voxa Voice"

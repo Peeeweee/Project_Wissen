@@ -1,4 +1,7 @@
-import { getAttitudeConfig } from '../data/tutorAttitudes';
+import {
+  getAttitudeConfig,
+  getLanguageInstruction,
+} from '../data/tutorAttitudes';
 import type {
   AiProviderId,
   AppSettings,
@@ -87,10 +90,16 @@ async function callAiRaw(
     systemInstruction?: string;
     jsonMode?: boolean;
     temperature?: number;
+    preferFastGroq?: boolean;
   }
 ): Promise<{ text: string; providerUsed: string; modelUsed: string; fellBack?: boolean }> {
-  const provider = settings.aiProvider || 'auto';
-  const model = settings.aiModel || 'auto';
+  const baseProvider = settings.aiProvider || 'auto';
+  const provider =
+    options?.preferFastGroq && baseProvider === 'auto' ? 'groq' : baseProvider;
+  const model =
+    options?.preferFastGroq && baseProvider === 'auto'
+      ? 'openai/gpt-oss-120b'
+      : settings.aiModel || 'auto';
   const clientApiKey = getClientKeyForProvider(settings, provider);
 
   const attempt = async () => {
@@ -491,16 +500,21 @@ export async function askTutor(params: {
     params.settings.allowSpicyBanter
   );
 
+  const languageInstruction = getLanguageInstruction(
+    params.settings.tutorLanguage
+  );
+
   const systemInstruction = `You are Voxa, Wissavox's lively AI companion and study tutor talking directly to ${params.settings.studentName || 'the student'}.
 Active exam/course: ${params.examName}.
 Personality & Attitude: ${attitudeInstruction}
+Language & Style: ${languageInstruction}
 ${params.weakTopics.length ? `Student's current weak areas: ${params.weakTopics.join(', ')}.` : ''}
 ${params.materialContext ? `Student's uploaded notes context:\n${params.materialContext.slice(0, 3000)}` : ''}
 
 Guidelines:
 - Stay in character with your selected Personality & Attitude while being warm, lively, and genuinely fun to talk to.
 - You can freely converse, joke around, banter, listen when they vent, or teach exam concepts—match their vibe naturally!
-- Keep replies concise and natural (especially great for speaking aloud): short paragraphs, vivid analogies, no stiff robotic boilerplate.`;
+- Keep replies concise and natural (2-4 punchy sentences when speaking aloud): vivid analogies, zero robotic boilerplate.`;
 
   const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [
     ...params.history
@@ -515,7 +529,8 @@ Guidelines:
     messages,
     {
       systemInstruction,
-      temperature: 0.7,
+      temperature: 0.75,
+      preferFastGroq: true,
     }
   );
 
@@ -535,23 +550,28 @@ export async function teachMissedQuestion(params: {
     params.settings.allowSpicyBanter
   );
 
+  const languageInstruction = getLanguageInstruction(
+    params.settings.tutorLanguage
+  );
+
   const chosenText = params.question.options[params.chosenOptionIndex] || 'an incorrect option';
   const correctText = params.question.options[params.question.correctIndex];
 
   const systemInstruction = `You are Voxa, an interactive spoken AI tutor teaching ${params.settings.studentName || 'a student'} right after they missed an exam question.
 Personality & Attitude: ${attitudeInstruction}
+Language & Style: ${languageInstruction}
 
 Guidelines:
-- Speak naturally like you are talking directly to them out loud (avoid heavy markdown symbols, tables, or long bullet lists so it sounds great when read aloud!).
-- Keep it tight and punchy: 3 to 5 short spoken sentences max.
-- Explain clearly: (1) why "${chosenText}" is a common trap, (2) why "${correctText}" is right, and (3) a quick memory trick to lock it in.`;
+- Speak naturally like you are talking directly to them out loud (NO markdown symbols, NO asterisks, NO bullet lists so it sounds super natural when spoken!).
+- Keep it super tight and punchy: 3 to 4 short spoken sentences max.
+- Explain clearly: (1) react in your chosen attitude to why "${chosenText}" is wrong, (2) why "${correctText}" is right, and (3) a quick memory trick.`;
 
   const userPrompt = params.followUpQuestion
     ? `We are reviewing this question: "${params.question.question}".
 Correct answer: "${correctText}".
 Your previous explanation: "${params.previousCoaching || params.question.explanation}".
 The student asks: "${params.followUpQuestion}"
-Answer their follow-up in 2 to 4 natural spoken sentences in your chosen attitude.`
+Answer their follow-up in 2 to 4 natural spoken sentences in your chosen attitude and language.`
     : `Question: "${params.question.question}"
 Topic: ${params.question.topic}
 Student picked: "${chosenText}" (incorrect)
@@ -565,7 +585,8 @@ Talk directly to the student and teach them why they missed it and how to rememb
     [{ role: 'user', content: userPrompt }],
     {
       systemInstruction,
-      temperature: 0.72,
+      temperature: 0.78,
+      preferFastGroq: true,
     }
   );
 

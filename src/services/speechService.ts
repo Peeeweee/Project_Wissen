@@ -1,52 +1,46 @@
 import type { VoxaVoiceId } from '../types';
 
-let sharedAudio: HTMLAudioElement | null = null;
-let audioUnlocked = false;
+let audioCtx: AudioContext | null = null;
+let activeSource: AudioBufferSourceNode | null = null;
+let playbackToken = 0;
 let currentAbort: AbortController | null = null;
-const audioCache = new Map<string, string>();
+const bufferCache = new Map<string, ArrayBuffer>();
 
-// Tiny 44-byte silent WAV used to unlock HTMLAudioElement synchronously inside a user click
-const SILENT_WAV_DATA_URI =
-  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-
-function getSharedAudio(): HTMLAudioElement {
-  if (!sharedAudio) {
-    sharedAudio = new Audio();
-    sharedAudio.preload = 'auto';
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!audioCtx) {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (Ctx) {
+      audioCtx = new Ctx();
+    }
   }
-  return sharedAudio;
+  return audioCtx;
 }
 
 /**
- * Call synchronously inside any click/tap handler (or global first click)
- * so Brave, Safari, and Chrome allow autoplay after async AI + TTS fetches!
+ * Unlocks Web AudioContext synchronously inside a user gesture.
+ * Once running, Brave / Safari / Chrome allow playback after any async AI/TTS fetch!
  */
 export function unlockAudioPlayback(): void {
-  if (typeof window === 'undefined' || audioUnlocked) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
   try {
-    const audio = getSharedAudio();
-    audio.src = SILENT_WAV_DATA_URI;
-    audio.volume = 0.01;
-    const p = audio.play();
-    if (p && typeof p.then === 'function') {
-      p.then(() => {
-        audio.pause();
-        audio.currentTime = 0;
-        audio.volume = 1;
-        audioUnlocked = true;
-      }).catch(() => {
-        audio.volume = 1;
-      });
-    } else {
-      audio.volume = 1;
-      audioUnlocked = true;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
     }
+    const silent = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = silent;
+    src.connect(ctx.destination);
+    src.start(0);
   } catch {
     // ignore
   }
 }
 
-// Auto-unlock on the user's very first interaction anywhere in the app
 if (typeof window !== 'undefined') {
   const onceUnlock = () => {
     unlockAudioPlayback();
@@ -70,60 +64,101 @@ export function stripMarkdownForSpeech(text: string): string {
 }
 
 export function stopSpeaking(): void {
+  playbackToken += 1;
   if (currentAbort) {
     currentAbort.abort();
     currentAbort = null;
   }
-  if (sharedAudio) {
-    sharedAudio.onplay = null;
-    sharedAudio.onended = null;
-    sharedAudio.onerror = null;
-    sharedAudio.pause();
-    sharedAudio.currentTime = 0;
+  if (activeSource) {
+    try {
+      activeSource.onended = null;
+      activeSource.stop();
+      activeSource.disconnect();
+    } catch {
+      // already stopped
+    }
+    activeSource = null;
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
 }
 
-function speakBrowserFallback(
-  cleanText: string,
-  options?: {
-    rate?: number;
-    pitch?: number;
-    onStart?: () => void;
-    onEnd?: () => void;
+/** Split text into [firstSentence, rest] so sentence 1 plays in <0.8s while the rest preloads! */
+function splitForPipelining(text: string): string[] {
+  if (text.length <= 130) return [text];
+  const match = text.match(/^(.{35,160}?[.!?]+)\s+([\s\S]+)$/);
+  if (match && match[1] && match[2]) {
+    return [match[1].trim(), match[2].trim()];
   }
-): void {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    options?.onEnd?.();
-    return;
+  return [text];
+}
+
+async function fetchTtsArrayBuffer(
+  chunkText: string,
+  voice: VoxaVoiceId,
+  rate: number,
+  pitch: number,
+  signal: AbortSignal
+): Promise<ArrayBuffer> {
+  const cacheKey = `${voice}|${rate}|${pitch}|${chunkText}`;
+  const cached = bufferCache.get(cacheKey);
+  if (cached) {
+    return cached.slice(0);
   }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(cleanText);
-  utterance.rate = options?.rate ?? 1.03;
-  utterance.pitch = options?.pitch ?? 1.0;
 
-  const voices = window.speechSynthesis.getVoices();
-  const preferred =
-    voices.find(
-      (v) =>
-        /en/i.test(v.lang) &&
-        /(Natural|Google US English|Google UK English|Aria|Jenny|Guy|Samantha)/i.test(
-          v.name
-        )
-    ) || voices.find((v) => /^en[-_]/i.test(v.lang));
+  const res = await fetch('/api/ai/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: chunkText,
+      voice,
+      rate,
+      pitch,
+    }),
+    signal,
+  });
 
-  if (preferred) utterance.voice = preferred;
-  utterance.onstart = () => options?.onStart?.();
-  utterance.onend = () => options?.onEnd?.();
-  utterance.onerror = () => options?.onEnd?.();
-  window.speechSynthesis.speak(utterance);
+  if (!res.ok) {
+    throw new Error(`TTS HTTP ${res.status}`);
+  }
+
+  const arr = await res.arrayBuffer();
+  bufferCache.set(cacheKey, arr.slice(0));
+  if (bufferCache.size > 30) {
+    const oldest = bufferCache.keys().next().value;
+    if (oldest) bufferCache.delete(oldest);
+  }
+  return arr;
+}
+
+async function playDecodedBuffer(
+  ctx: AudioContext,
+  rawBuffer: ArrayBuffer,
+  myToken: number
+): Promise<void> {
+  if (ctx.state === 'suspended') {
+    await ctx.resume();
+  }
+  const decoded = await ctx.decodeAudioData(rawBuffer.slice(0));
+  if (myToken !== playbackToken) return;
+
+  await new Promise<void>((resolve) => {
+    const src = ctx.createBufferSource();
+    src.buffer = decoded;
+    src.connect(ctx.destination);
+    activeSource = src;
+    src.onended = () => {
+      if (activeSource === src) activeSource = null;
+      resolve();
+    };
+    src.start(0);
+  });
 }
 
 /**
- * Plays lively, studio-quality neural speech via /api/ai/tts using a persistent
- * pre-unlocked HTMLAudioElement so autoplay works reliably in Brave, Chrome, and Safari.
+ * Plays lively Microsoft Edge Neural Voices via unlocked Web AudioContext with
+ * sentence-first pipelining so voice starts fast and autoplays reliably in Brave/Chrome/Safari.
  */
 export async function speakAsVoxa(
   text: string,
@@ -137,81 +172,57 @@ export async function speakAsVoxa(
   }
 ): Promise<boolean> {
   stopSpeaking();
+  const myToken = playbackToken;
   const clean = stripMarkdownForSpeech(text);
-  if (!clean) return false;
+  if (!clean) {
+    options?.onEnd?.();
+    return false;
+  }
+
+  const ctx = getAudioContext();
+  if (!ctx) {
+    options?.onEnd?.();
+    return false;
+  }
 
   const voice = options?.voice || 'Zephyr';
-  const styleDirection = options?.styleDirection || 'warmly and expressively';
-  const cacheKey = `${voice}|${options?.rate ?? 1}|${options?.pitch ?? 1}|${clean.slice(0, 400)}`;
-
-  const playUrl = async (url: string) => {
-    const audio = getSharedAudio();
-    audio.volume = 1;
-    audio.src = url;
-    audio.onplay = () => options?.onStart?.();
-    audio.onended = () => options?.onEnd?.();
-    audio.onerror = () => options?.onEnd?.();
-    await audio.play();
-  };
-
-  const cached = audioCache.get(cacheKey);
-  if (cached) {
-    try {
-      await playUrl(cached);
-      return true;
-    } catch {
-      // fall through
-    }
-  }
+  const rate = options?.rate ?? 1.05;
+  const pitch = options?.pitch ?? 1.0;
+  const chunks = splitForPipelining(clean);
 
   const controller = new AbortController();
   currentAbort = controller;
 
   try {
-    const res = await fetch('/api/ai/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: clean,
-        voice,
-        styleDirection,
-        rate: options?.rate,
-        pitch: options?.pitch,
-      }),
-      signal: controller.signal,
-    });
+    // Fire all chunk fetches immediately in parallel; play chunk 1 the instant it arrives!
+    const fetchPromises = chunks.map((chunk) =>
+      fetchTtsArrayBuffer(chunk, voice, rate, pitch, controller.signal)
+    );
 
-    if (!res.ok) {
-      throw new Error(`TTS HTTP ${res.status}`);
-    }
-
-    const blob = await res.blob();
-    if (controller.signal.aborted) return false;
-
-    const blobUrl = URL.createObjectURL(blob);
-    audioCache.set(cacheKey, blobUrl);
-    if (audioCache.size > 20) {
-      const oldestKey = audioCache.keys().next().value;
-      if (oldestKey) {
-        const oldUrl = audioCache.get(oldestKey);
-        if (oldUrl) URL.revokeObjectURL(oldUrl);
-        audioCache.delete(oldestKey);
+    let started = false;
+    for (const p of fetchPromises) {
+      const buf = await p;
+      if (myToken !== playbackToken) return false;
+      if (!started) {
+        started = true;
+        options?.onStart?.();
       }
+      await playDecodedBuffer(ctx, buf, myToken);
+      if (myToken !== playbackToken) return false;
     }
 
-    await playUrl(blobUrl);
+    if (myToken === playbackToken) {
+      options?.onEnd?.();
+    }
     return true;
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return false;
     }
-    // Only fall back to browser speech if the TTS network request itself failed (not autoplay block)
-    if (err instanceof DOMException && err.name === 'NotAllowedError') {
+    if (myToken === playbackToken) {
       options?.onEnd?.();
-      return false;
     }
-    speakBrowserFallback(clean, options);
-    return true;
+    return false;
   } finally {
     if (currentAbort === controller) currentAbort = null;
   }

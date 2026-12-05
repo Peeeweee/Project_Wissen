@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSpeakOnMiss: true,
   allowSpicyBanter: false,
   voxaVoice: 'Zephyr',
+  tutorLanguage: 'english',
   tutorAttitude: 'encouraging',
   customAttitude: '',
   studentName: 'Scholar',

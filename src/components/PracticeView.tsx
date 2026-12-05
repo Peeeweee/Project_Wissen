@@ -19,7 +19,11 @@ import {
   VolumeX,
   XCircle,
 } from 'lucide-react';
-import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
+import {
+  getAttitudeConfig,
+  TUTOR_ATTITUDES,
+  TUTOR_LANGUAGES,
+} from '../data/tutorAttitudes';
 import { generateQuizQuestions, teachMissedQuestion } from '../services/aiService';
 import {
   speakAsVoxa,
@@ -34,6 +38,7 @@ import type {
   QuizQuestion,
   StudyMaterial,
   TutorAttitudeId,
+  TutorLanguageId,
 } from '../types';
 
 export interface ActiveLessonLaunch {
@@ -122,17 +127,57 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     return () => stopSpeaking();
   }, []);
 
-  // Auto-launch when triggered directly from a Journey node or Boss Exam
+  // Auto-launch when triggered directly from a Journey node or Boss Exam (0ms Instant-Start when bank has questions!)
   useEffect(() => {
     if (!launchLesson) return;
     let cancelled = false;
 
+    const topicLower = launchLesson.topic.toLowerCase();
+    const matching = questionBank.filter(
+      (q) =>
+        q.topic.toLowerCase().includes(topicLower) ||
+        topicLower.includes(q.topic.toLowerCase())
+    );
+    const instantPool =
+      matching.length >= 3
+        ? matching
+        : questionBank.length >= 4
+        ? questionBank
+        : [];
+
+    setTopicInput(launchLesson.topic);
+    setMode(launchLesson.mode);
+
+    if (instantPool.length > 0) {
+      // 0ms Instant Start! No waiting spinner!
+      const picked = [...instantPool]
+        .sort(() => Math.random() - 0.5)
+        .slice(0, launchLesson.mode === 'mock' ? 6 : 5);
+      startSession(picked, launchLesson.mode);
+
+      // Silently generate fresh AI questions in the background to keep future lessons fresh
+      void generateQuizQuestions({
+        settings,
+        examName,
+        topic: launchLesson.topic,
+        difficulty: launchLesson.mode === 'mock' ? 'hard' : 'adaptive',
+        count: 5,
+        materialContext: materials[0]?.content,
+      })
+        .then((res) => {
+          if (!cancelled && res.data.length > 0) {
+            onAddQuestions(res.data);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const runLaunch = async () => {
       setLoading(true);
       setError(null);
-      setTopicInput(launchLesson.topic);
-      setMode(launchLesson.mode);
-
       try {
         const res = await generateQuizQuestions({
           settings,
@@ -675,6 +720,33 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           <div className="flex items-center gap-2 sm:gap-3">
             {mode === 'practice' && (
               <>
+                <select
+                  aria-label="Language"
+                  value={settings.tutorLanguage || 'english'}
+                  onChange={(e) => {
+                    const lang = e.target.value as TutorLanguageId;
+                    const patch: Partial<AppSettings> = { tutorLanguage: lang };
+                    if (
+                      (lang === 'taglish' || lang === 'tagalog' || lang === 'conyo') &&
+                      settings.voxaVoice !== 'Blessica' &&
+                      settings.voxaVoice !== 'Angelo'
+                    ) {
+                      patch.voxaVoice = 'Blessica';
+                    }
+                    onUpdateSettings(patch);
+                  }}
+                  className={`text-xs font-semibold px-2 py-1 rounded-lg border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                    darkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-200'
+                      : 'bg-slate-50 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  {TUTOR_LANGUAGES.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.emoji} {l.label}
+                    </option>
+                  ))}
+                </select>
                 <select
                   aria-label="Voxa Tutor Attitude"
                   value={settings.tutorAttitude || 'encouraging'}

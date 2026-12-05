@@ -1,4 +1,4 @@
-import type { TutorAttitudeId, VoxaVoiceId } from '../types';
+import type { TutorAttitudeId, TutorLanguageId, VoxaVoiceId } from '../types';
 
 export interface VoxaVoiceOption {
   id: VoxaVoiceId;
@@ -8,13 +8,57 @@ export interface VoxaVoiceOption {
 }
 
 export const VOXA_VOICES: VoxaVoiceOption[] = [
-  { id: 'Zephyr', name: 'Jenny (Educato Style)', vibe: 'Super lively, bright & expressive', emoji: '✨' },
-  { id: 'Aoede', name: 'Ava (Bubbly)', vibe: 'Warm, expressive & super natural', emoji: '🌸' },
+  { id: 'Zephyr', name: 'Jenny (Educato US)', vibe: 'Super lively, bright & expressive', emoji: '✨' },
+  { id: 'Blessica', name: 'Blessica (Filipino)', vibe: 'Native PH / Taglish expressive female', emoji: '🇵🇭' },
+  { id: 'Angelo', name: 'Angelo (Filipino)', vibe: 'Native PH / Taglish upbeat male', emoji: '🇵🇭' },
+  { id: 'Aoede', name: 'Ava (Bubbly US)', vibe: 'Warm, expressive & super natural', emoji: '🌸' },
   { id: 'Puck', name: 'Andrew (Upbeat)', vibe: 'Lively, chill & witty young male', emoji: '⚡' },
-  { id: 'Fenrir', name: 'Guy (Hype)', vibe: 'Bold, charismatic & energetic', emoji: '🔥' },
-  { id: 'Kore', name: 'Sonia (British)', vibe: 'Crisp, sarcastic UK roast voice', emoji: '🎯' },
-  { id: 'Charon', name: 'Brian (Chill)', vibe: 'Smooth, relaxed late-night buddy', emoji: '🎙️' },
+  { id: 'Fenrir', name: 'Guy (Hype)', vibe: 'Bold, charismatic hype coach', emoji: '🔥' },
+  { id: 'Kore', name: 'Sonia (British)', vibe: 'Crisp, sarcastic UK roast voice', emoji: '🇬🇧' },
+  { id: 'Natasha', name: 'Natasha (Aussie)', vibe: 'Fun, relaxed Australian buddy', emoji: '🇦🇺' },
 ];
+
+export const TUTOR_LANGUAGES: Array<{
+  id: TutorLanguageId;
+  label: string;
+  emoji: string;
+  instruction: string;
+}> = [
+  {
+    id: 'english',
+    label: 'English',
+    emoji: '🇺🇸',
+    instruction: 'Respond in natural, conversational English.',
+  },
+  {
+    id: 'taglish',
+    label: 'Taglish (PH)',
+    emoji: '🇵🇭',
+    instruction:
+      'Speak in natural, effortless Filipino Taglish (code-switching smoothly between Tagalog and English like Filipino college/board exam students do—e.g. "Uy grabe ka, bakit yan pinili mo?!", "Gets mo na?", "Solid na memory trick..."). Keep technical exam terms in English so they match the actual test.',
+  },
+  {
+    id: 'tagalog',
+    label: 'Tagalog',
+    emoji: '🇵🇭',
+    instruction:
+      'Speak primarily in natural, modern conversational Tagalog (keeping official scientific/exam terms clear).',
+  },
+  {
+    id: 'conyo',
+    label: 'Conyo / Gen-Z PH',
+    emoji: '💅',
+    instruction:
+      'Speak in hilarious, expressive Filipino Gen-Z / Conyo Taglish ("bro, like, seriously?!", "charot pero listen up", "grabe the audacity of that distractor", "slay"). Still teach the exact real exam concept clearly!',
+  },
+];
+
+export function getLanguageInstruction(id: TutorLanguageId | undefined): string {
+  return (
+    TUTOR_LANGUAGES.find((l) => l.id === id)?.instruction ||
+    TUTOR_LANGUAGES[0].instruction
+  );
+}
 
 export interface TutorAttitudeOption {
   id: TutorAttitudeId;

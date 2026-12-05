@@ -125,12 +125,16 @@ export type TutorAttitudeId =
   | 'custom';
 
 export type VoxaVoiceId =
-  | 'Puck'
-  | 'Aoede'
-  | 'Kore'
-  | 'Fenrir'
   | 'Zephyr'
-  | 'Charon';
+  | 'Blessica'
+  | 'Angelo'
+  | 'Aoede'
+  | 'Puck'
+  | 'Fenrir'
+  | 'Kore'
+  | 'Natasha';
+
+export type TutorLanguageId = 'english' | 'taglish' | 'tagalog' | 'conyo';
 
 export interface AppSettings {
   aiProvider: AiProviderId;
@@ -145,6 +149,7 @@ export interface AppSettings {
   autoSpeakOnMiss: boolean;
   allowSpicyBanter: boolean;
   voxaVoice: VoxaVoiceId;
+  tutorLanguage: TutorLanguageId;
   tutorAttitude: TutorAttitudeId;
   customAttitude: string;
   studentName: string;
