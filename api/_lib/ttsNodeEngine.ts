@@ -12,10 +12,10 @@ export type VoxaVoiceId =
 
 const EDGE_VOICE_MAP: Record<VoxaVoiceId, string> = {
   Zephyr: 'en-US-JennyNeural', // Educato Plumi-style: bright, lively US female
-  Blessica: 'fil-PH-BlessicaNeural', // Native Filipino / Taglish expressive female
-  Angelo: 'fil-PH-AngeloNeural', // Native Filipino / Taglish upbeat male
-  Aoede: 'en-US-AvaMultilingualNeural', // Warm, bubbly multilingual female
-  Puck: 'en-US-AndrewMultilingualNeural', // Upbeat, witty multilingual male
+  Blessica: 'en-US-AvaMultilingualNeural', // Natural Multilingual HD Taglish/PH female
+  Angelo: 'en-US-AndrewMultilingualNeural', // Natural Multilingual HD Taglish/PH male
+  Aoede: 'en-US-EmmaMultilingualNeural', // Warm, bubbly Multilingual HD female
+  Puck: 'en-US-BrianMultilingualNeural', // Smooth, chill Multilingual HD male
   Fenrir: 'en-US-GuyNeural', // Bold, energetic hype coach
   Kore: 'en-GB-SoniaNeural', // Crisp, sarcastic British coach
   Natasha: 'en-AU-NatashaNeural', // Chill, friendly Australian buddy

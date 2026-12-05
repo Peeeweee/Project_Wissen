@@ -9,10 +9,10 @@ export interface VoxaVoiceOption {
 
 export const VOXA_VOICES: VoxaVoiceOption[] = [
   { id: 'Zephyr', name: 'Jenny (Educato US)', vibe: 'Super lively, bright & expressive', emoji: '✨' },
-  { id: 'Blessica', name: 'Blessica (Filipino)', vibe: 'Native PH / Taglish expressive female', emoji: '🇵🇭' },
-  { id: 'Angelo', name: 'Angelo (Filipino)', vibe: 'Native PH / Taglish upbeat male', emoji: '🇵🇭' },
-  { id: 'Aoede', name: 'Ava (Bubbly US)', vibe: 'Warm, expressive & super natural', emoji: '🌸' },
-  { id: 'Puck', name: 'Andrew (Upbeat)', vibe: 'Lively, chill & witty young male', emoji: '⚡' },
+  { id: 'Blessica', name: 'Ava HD (Taglish)', vibe: 'Natural Multilingual HD — smooth Taglish female', emoji: '🇵🇭' },
+  { id: 'Angelo', name: 'Andrew HD (Taglish)', vibe: 'Natural Multilingual HD — smooth Taglish male', emoji: '🇵🇭' },
+  { id: 'Aoede', name: 'Emma HD (Bubbly)', vibe: 'Warm, bubbly Multilingual HD female', emoji: '🌸' },
+  { id: 'Puck', name: 'Brian HD (Chill)', vibe: 'Smooth, witty late-night study buddy', emoji: '⚡' },
   { id: 'Fenrir', name: 'Guy (Hype)', vibe: 'Bold, charismatic hype coach', emoji: '🔥' },
   { id: 'Kore', name: 'Sonia (British)', vibe: 'Crisp, sarcastic UK roast voice', emoji: '🇬🇧' },
   { id: 'Natasha', name: 'Natasha (Aussie)', vibe: 'Fun, relaxed Australian buddy', emoji: '🇦🇺' },

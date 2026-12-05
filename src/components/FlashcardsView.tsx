@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  BrainCircuit,
   CheckCircle2,
   Layers,
   Lightbulb,
@@ -24,6 +25,7 @@ interface FlashcardsViewProps {
   onAddFlashcards: (cards: Flashcard[]) => void;
   onRateFlashcard: (id: string, rating: 'again' | 'hard' | 'good' | 'easy') => void;
   onDeleteFlashcard: (id: string) => void;
+  onAskVoxaCard?: (prompt: string) => void;
   onClearInitialIntent: () => void;
 }
 
@@ -38,6 +40,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   onAddFlashcards,
   onRateFlashcard,
   onDeleteFlashcard,
+  onAskVoxaCard,
   onClearInitialIntent,
 }) => {
   const [subTab, setSubTab] = useState<'review' | 'browse'>('review');
@@ -436,8 +439,23 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                       )}
                     </div>
 
-                    <div className="text-center text-xs text-slate-400">
-                      How well did you recall this?
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span>How well did you recall this?</span>
+                      {onAskVoxaCard && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAskVoxaCard(
+                              `Let's talk about this flashcard! Question: "${activeCard.front}" — Answer: "${activeCard.back}". Explain this to me simply with a memorable analogy and quiz me on it!`
+                            );
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold flex items-center gap-1 hover:bg-indigo-700"
+                        >
+                          <BrainCircuit className="w-3.5 h-3.5" />
+                          Discuss with Voxa
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

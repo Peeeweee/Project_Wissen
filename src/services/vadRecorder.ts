@@ -53,8 +53,11 @@ export async function startVadRecording(options: {
   let heardSpeech = false;
   let silenceStart = 0;
 
-  const silenceLimit = options.silenceDurationMs ?? 1350;
-  const threshold = options.speechThreshold ?? 0.025;
+  const silenceLimit = options.silenceDurationMs ?? 1250;
+  let dynamicThreshold = options.speechThreshold ?? 0.032;
+  const startTime = performance.now();
+  let noiseFloorSum = 0;
+  let noiseSamples = 0;
 
   const cleanup = () => {
     if (rafId !== null) {
@@ -109,8 +112,17 @@ export async function startVadRecording(options: {
       const rms = Math.sqrt(sumSq / timeData.length);
       options.onMicLevel?.(Math.min(1, rms * 5));
 
-      if (options.autoStopOnSilence) {
-        if (rms > threshold) {
+      const elapsed = performance.now() - startTime;
+      // Calibrate room/fan background noise during first 350ms so it never stays stuck listening!
+      if (elapsed < 350) {
+        noiseFloorSum += rms;
+        noiseSamples += 1;
+        if (noiseSamples > 0) {
+          const avgNoise = noiseFloorSum / noiseSamples;
+          dynamicThreshold = Math.max(0.028, avgNoise * 2.1 + 0.012);
+        }
+      } else if (options.autoStopOnSilence) {
+        if (rms > dynamicThreshold) {
           if (!heardSpeech) {
             heardSpeech = true;
             options.onSpeechDetected?.();

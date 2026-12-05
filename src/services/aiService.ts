@@ -554,31 +554,40 @@ export async function teachMissedQuestion(params: {
     params.settings.tutorLanguage
   );
 
-  const chosenText = params.question.options[params.chosenOptionIndex] || 'an incorrect option';
+  const isCorrect = params.chosenOptionIndex === params.question.correctIndex;
+  const chosenText = params.question.options[params.chosenOptionIndex] || 'an option';
   const correctText = params.question.options[params.question.correctIndex];
 
-  const systemInstruction = `You are Voxa, an interactive spoken AI tutor teaching ${params.settings.studentName || 'a student'} right after they missed an exam question.
+  const systemInstruction = `You are Voxa, an interactive spoken AI tutor and banter partner talking directly to ${params.settings.studentName || 'the student'} during a practice quiz.
 Personality & Attitude: ${attitudeInstruction}
 Language & Style: ${languageInstruction}
 
 Guidelines:
-- Speak naturally like you are talking directly to them out loud (NO markdown symbols, NO asterisks, NO bullet lists so it sounds super natural when spoken!).
-- Keep it super tight and punchy: 3 to 4 short spoken sentences max.
-- Explain clearly: (1) react in your chosen attitude to why "${chosenText}" is wrong, (2) why "${correctText}" is right, and (3) a quick memory trick.`;
+- Speak naturally like a lively human friend talking out loud (NO markdown symbols, NO asterisks, NO bullet lists).
+- Keep it super tight and punchy: 2 to 4 short spoken sentences max.
+- React genuinely to whether they got it RIGHT or WRONG, or banter/answer their follow-up!`;
 
   const userPrompt = params.followUpQuestion
-    ? `We are reviewing this question: "${params.question.question}".
+    ? `We are discussing this quiz question: "${params.question.question}".
 Correct answer: "${correctText}".
-Your previous explanation: "${params.previousCoaching || params.question.explanation}".
-The student asks: "${params.followUpQuestion}"
-Answer their follow-up in 2 to 4 natural spoken sentences in your chosen attitude and language.`
+Student picked: "${chosenText}" (${isCorrect ? 'CORRECT' : 'INCORRECT'}).
+Your previous message: "${params.previousCoaching || params.question.explanation}".
+The student replies/banters: "${params.followUpQuestion}"
+Respond naturally in 2 to 4 spoken sentences in your chosen attitude and language—joke back if they joke, or explain clearly if they ask!`
+    : isCorrect
+    ? `Question: "${params.question.question}"
+Topic: ${params.question.topic}
+Student picked: "${chosenText}" (CORRECT!)
+Reference fact: ${params.question.explanation}
+
+React to them getting it RIGHT in your chosen attitude and language (2 to 3 lively spoken sentences—celebrate or playfully tease them, and reinforce WHY it's right!).`
     : `Question: "${params.question.question}"
 Topic: ${params.question.topic}
-Student picked: "${chosenText}" (incorrect)
+Student picked: "${chosenText}" (INCORRECT)
 Correct answer: "${correctText}"
 Reference fact: ${params.question.explanation}
 
-Talk directly to the student and teach them why they missed it and how to remember the right answer!`;
+Talk directly to the student in your chosen attitude and language (3 short spoken sentences): react to their wrong pick, explain why "${correctText}" is right, and drop a quick memory trick!`;
 
   const { text, providerUsed, modelUsed } = await callAiRaw(
     params.settings,

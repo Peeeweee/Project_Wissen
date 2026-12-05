@@ -171,6 +171,7 @@ export function App() {
             onAddFlashcards={addFlashcards}
             onRateFlashcard={rateFlashcard}
             onDeleteFlashcard={deleteFlashcard}
+            onAskVoxaCard={handleAskTutor}
             onClearInitialIntent={() => {}}
           />
         ) : (

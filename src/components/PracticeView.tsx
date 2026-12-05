@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Layers,
   Loader2,
+  Mic,
   Play,
   RotateCcw,
   Send,
@@ -28,8 +29,10 @@ import { generateQuizQuestions, teachMissedQuestion } from '../services/aiServic
 import {
   speakAsVoxa,
   stopSpeaking,
+  transcribeAudioBlob,
   unlockAudioPlayback,
 } from '../services/speechService';
+import { startVadRecording, type VadRecorderHandle } from '../services/vadRecorder';
 import { VoxaMascot } from './VoxaMascot';
 import type {
   AppSettings,
@@ -123,6 +126,9 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [followUpInput, setFollowUpInput] = useState('');
+  const [banterRecording, setBanterRecording] = useState(false);
+  const [banterTranscribing, setBanterTranscribing] = useState(false);
+  const banterVadRef = React.useRef<VadRecorderHandle | null>(null);
 
   useEffect(() => {
     return () => stopSpeaking();
@@ -263,11 +269,49 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   };
 
   const handleSelectAnswer = (q: QuizQuestion, idx: number) => {
-    // Synchronously unlock HTMLAudioElement inside click gesture so Brave/Safari autoplays!
+    // Synchronously unlock Web AudioContext inside click gesture so Brave/Safari autoplays!
     unlockAudioPlayback();
     setAnswers((prev) => ({ ...prev, [currentIdx]: idx }));
-    if (mode === 'practice' && idx !== q.correctIndex) {
+    // Talk & coach on BOTH right AND wrong answers in Practice mode!
+    if (mode === 'practice') {
       void triggerMissedCoaching(q, idx);
+    }
+  };
+
+  const handleToggleBanterMic = async (q: QuizQuestion, chosenIdx: number) => {
+    unlockAudioPlayback();
+    if (banterRecording && banterVadRef.current) {
+      banterVadRef.current.stopNow();
+      setBanterRecording(false);
+      return;
+    }
+    stopSpeaking();
+    setIsSpeaking(false);
+    try {
+      setBanterRecording(true);
+      const handle = await startVadRecording({
+        autoStopOnSilence: false,
+        onComplete: async (blob) => {
+          setBanterRecording(false);
+          banterVadRef.current = null;
+          setBanterTranscribing(true);
+          try {
+            const spoken = await transcribeAudioBlob(blob);
+            if (spoken) {
+              void triggerMissedCoaching(q, chosenIdx, spoken);
+            }
+          } finally {
+            setBanterTranscribing(false);
+          }
+        },
+        onEmpty: () => {
+          setBanterRecording(false);
+          banterVadRef.current = null;
+        },
+      });
+      banterVadRef.current = handle;
+    } catch {
+      setBanterRecording(false);
     }
   };
 
@@ -1020,32 +1064,59 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                 )}
               </div>
 
-              {selectedOption !== q.correctIndex && coachLoading ? (
+              {coachLoading ? (
                 <div className="flex items-center gap-2.5 text-sm font-medium text-indigo-700 dark:text-indigo-300 py-2">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>
-                    Voxa ({currentAttitude.option.label}) is preparing your spoken explanation...
+                    Voxa ({currentAttitude.option.label}) is reacting...
                   </span>
                 </div>
               ) : (
                 <p className="text-sm leading-relaxed font-medium text-slate-800 dark:text-slate-100">
-                  {selectedOption !== q.correctIndex
-                    ? coachMessages[q.id] || q.explanation
-                    : q.explanation}
+                  {coachMessages[q.id] || q.explanation}
                 </p>
               )}
 
-              {/* Inline Quick Follow-up when Missed */}
-              {selectedOption !== q.correctIndex && !coachLoading && (
+              {/* Inline Voice + Text Banter Bar (Available on BOTH right & wrong answers!) */}
+              {!coachLoading && (
                 <form
                   onSubmit={(e) => handleFollowUpSubmit(e, q, selectedOption)}
                   className="flex items-center gap-2 pt-1"
                 >
+                  <button
+                    type="button"
+                    disabled={banterTranscribing}
+                    onClick={() => void handleToggleBanterMic(q, selectedOption)}
+                    title={
+                      banterRecording
+                        ? 'Stop & send voice reply to Voxa'
+                        : 'Talk back / banter with Voxa by voice'
+                    }
+                    className={`p-2 rounded-xl border transition-colors shrink-0 ${
+                      banterRecording
+                        ? 'bg-rose-600 border-rose-700 text-white animate-pulse'
+                        : darkMode
+                        ? 'bg-slate-900 border-slate-700 text-indigo-300 hover:border-indigo-500'
+                        : 'bg-white border-indigo-200 text-indigo-600 hover:border-indigo-400'
+                    }`}
+                  >
+                    {banterTranscribing ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : banterRecording ? (
+                      <Square className="w-4 h-4 fill-current" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
+                  </button>
                   <input
                     type="text"
                     value={followUpInput}
                     onChange={(e) => setFollowUpInput(e.target.value)}
-                    placeholder="Still confused? Ask Voxa right here (e.g., 'Give me a simpler analogy')"
+                    placeholder={
+                      banterRecording
+                        ? 'Listening... tap stop to send!'
+                        : 'Banter, joke back, or ask Voxa why...'
+                    }
                     className={`flex-1 px-3 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                       darkMode
                         ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500'
@@ -1058,7 +1129,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                     className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    Ask
+                    Reply
                   </button>
                 </form>
               )}

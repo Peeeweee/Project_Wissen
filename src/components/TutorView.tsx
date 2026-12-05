@@ -93,7 +93,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
   const [recording, setRecording] = useState(false);
   const [speechDetected, setSpeechDetected] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
-  const [handsFree, setHandsFree] = useState(true);
+  const [handsFree, setHandsFree] = useState(false);
   const [handsFreeActive, setHandsFreeActive] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
 
@@ -788,6 +788,35 @@ export const TutorView: React.FC<TutorViewProps> = ({
               </div>
             </div>
           )}
+
+          {/* Direct Type-or-Talk Conversation Bar right inside Live Call */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendMessage(undefined, true);
+            }}
+            className="w-full max-w-xl flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Or type to banter, joke, or ask Voxa right here..."
+              className={`flex-1 px-4 py-2.5 rounded-2xl border-2 text-sm focus:outline-none focus:border-indigo-500 ${
+                darkMode
+                  ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
+                  : 'bg-stone-50 border-stone-200 text-slate-900 placeholder-slate-400'
+              }`}
+            />
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Send
+            </button>
+          </form>
 
           {/* Fun Conversation Starters */}
           <div className="flex flex-wrap justify-center gap-2 pt-1">
