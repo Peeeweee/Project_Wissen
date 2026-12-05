@@ -10,6 +10,7 @@ import {
   UploadCloud,
   Zap,
 } from 'lucide-react';
+import { resolveCourseLogo } from '../data/courseLogos';
 import { EXAM_PACKS, type ExamPack } from '../data/examPacks';
 import { TUTOR_ATTITUDES, TUTOR_LANGUAGES } from '../data/tutorAttitudes';
 import {
@@ -510,8 +511,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                       : 'bg-stone-50/70 border-stone-200 hover:border-indigo-400 hover:bg-indigo-50/30'
                   }`}
                 >
-                  <div className="w-11 h-11 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 flex items-center justify-center text-xl shrink-0 shadow-2xs">
-                    {pack.emoji}
+                  <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-700 flex items-center justify-center shrink-0 shadow-2xs p-1.5">
+                    <img
+                      src={resolveCourseLogo(pack.title).url}
+                      alt={pack.title}
+                      className="w-9 h-9 object-contain drop-shadow-sm"
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-extrabold truncate">

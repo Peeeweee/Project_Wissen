@@ -217,7 +217,7 @@ export function useWissavoxStore() {
       patch: Partial<
         Pick<
           StudyPlan,
-          'examName' | 'targetScore' | 'examDate' | 'dailyMinutes' | 'summary'
+          'examName' | 'iconId' | 'targetScore' | 'examDate' | 'dailyMinutes' | 'summary'
         >
       >
     ) => {

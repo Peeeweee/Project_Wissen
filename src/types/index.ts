@@ -21,6 +21,7 @@ export interface StudyDay {
 export interface StudyPlan {
   id: string;
   examName: string;
+  iconId?: string;
   targetScore: string;
   examDate: string; // YYYY-MM-DD
   dailyMinutes: number;

@@ -17,6 +17,11 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import {
+  BIOME_3D_LOGOS,
+  COURSE_LOGOS,
+  resolveCourseLogo,
+} from '../data/courseLogos';
 import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
 import type {
   AppSettings,
@@ -46,7 +51,7 @@ interface JourneyViewProps {
     patch: Partial<
       Pick<
         StudyPlan,
-        'examName' | 'targetScore' | 'examDate' | 'dailyMinutes' | 'summary'
+        'examName' | 'iconId' | 'targetScore' | 'examDate' | 'dailyMinutes' | 'summary'
       >
     >
   ) => void;
@@ -59,7 +64,7 @@ interface JourneyViewProps {
 
 interface BiomeTheme {
   name: string;
-  badgeEmoji: string;
+  logoUrl: string;
   banner: string;
   mapBgLight: string;
   mapBgDark: string;
@@ -71,7 +76,7 @@ interface BiomeTheme {
 const BIOME_THEMES: BiomeTheme[] = [
   {
     name: 'Nebula Observatory',
-    badgeEmoji: '🌌',
+    logoUrl: BIOME_3D_LOGOS.nebula,
     banner: 'from-indigo-600 via-violet-600 to-purple-600 border-indigo-900',
     mapBgLight: 'bg-gradient-to-b from-indigo-50/90 via-violet-50/50 to-white border-indigo-200/80',
     mapBgDark: 'bg-gradient-to-b from-indigo-950/60 via-slate-900 to-slate-900 border-indigo-800/50',
@@ -81,7 +86,7 @@ const BIOME_THEMES: BiomeTheme[] = [
   },
   {
     name: 'Emerald Canopy',
-    badgeEmoji: '🌿',
+    logoUrl: BIOME_3D_LOGOS.canopy,
     banner: 'from-emerald-500 via-teal-500 to-green-600 border-emerald-800',
     mapBgLight: 'bg-gradient-to-b from-emerald-50/90 via-teal-50/50 to-white border-emerald-200/80',
     mapBgDark: 'bg-gradient-to-b from-emerald-950/50 via-slate-900 to-slate-900 border-emerald-800/50',
@@ -91,7 +96,7 @@ const BIOME_THEMES: BiomeTheme[] = [
   },
   {
     name: 'Amber Canyon',
-    badgeEmoji: '🌅',
+    logoUrl: BIOME_3D_LOGOS.canyon,
     banner: 'from-amber-500 via-orange-500 to-rose-500 border-orange-800',
     mapBgLight: 'bg-gradient-to-b from-amber-50/90 via-orange-50/50 to-white border-amber-200/80',
     mapBgDark: 'bg-gradient-to-b from-amber-950/50 via-slate-900 to-slate-900 border-amber-800/50',
@@ -101,7 +106,7 @@ const BIOME_THEMES: BiomeTheme[] = [
   },
   {
     name: 'Abyssal Reef',
-    badgeEmoji: '🌊',
+    logoUrl: BIOME_3D_LOGOS.reef,
     banner: 'from-sky-500 via-cyan-500 to-blue-600 border-blue-800',
     mapBgLight: 'bg-gradient-to-b from-sky-50/90 via-cyan-50/50 to-white border-sky-200/80',
     mapBgDark: 'bg-gradient-to-b from-sky-950/50 via-slate-900 to-slate-900 border-sky-800/50',
@@ -111,7 +116,7 @@ const BIOME_THEMES: BiomeTheme[] = [
   },
   {
     name: 'Summit Citadel',
-    badgeEmoji: '👑',
+    logoUrl: BIOME_3D_LOGOS.summit,
     banner: 'from-fuchsia-600 via-pink-600 to-rose-600 border-pink-900',
     mapBgLight: 'bg-gradient-to-b from-fuchsia-50/90 via-pink-50/50 to-white border-fuchsia-200/80',
     mapBgDark: 'bg-gradient-to-b from-fuchsia-950/50 via-slate-900 to-slate-900 border-fuchsia-800/50',
@@ -148,6 +153,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   const [showNotesDrawer, setShowNotesDrawer] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [editIconId, setEditIconId] = useState('microscope');
   const [editTarget, setEditTarget] = useState('');
   const [editDate, setEditDate] = useState('');
   const [editMinutes, setEditMinutes] = useState(30);
@@ -156,6 +162,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   const openCourseEditor = (course: StudyPlan) => {
     setEditingCourseId(course.id);
     setEditName(course.examName);
+    setEditIconId(resolveCourseLogo(course.examName, course.iconId).id);
     setEditTarget(course.targetScore);
     setEditDate(course.examDate);
     setEditMinutes(course.dailyMinutes || 30);
@@ -167,6 +174,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
     if (!editingCourseId || !editName.trim()) return;
     onUpdateCourse(editingCourseId, {
       examName: editName.trim(),
+      iconId: editIconId,
       targetScore: editTarget.trim() || '90%+',
       examDate: editDate,
       dailyMinutes: Number(editMinutes) || 30,
@@ -261,9 +269,13 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${accent.banner} text-white flex items-center justify-center text-lg shrink-0 shadow-xs`}
+                          className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${accent.banner} p-1.5 flex items-center justify-center shrink-0 shadow-sm`}
                         >
-                          {accent.badgeEmoji}
+                          <img
+                            src={resolveCourseLogo(course.examName, course.iconId).url}
+                            alt={course.examName}
+                            className="w-9 h-9 object-contain drop-shadow-md group-hover:scale-110 transition-transform"
+                          />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
@@ -383,6 +395,41 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Choose 3D Course Logo (Microsoft Fluent 3D)
+                  </label>
+                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                    {COURSE_LOGOS.map((logo) => {
+                      const active = editIconId === logo.id;
+                      return (
+                        <button
+                          key={logo.id}
+                          type="button"
+                          onClick={() => setEditIconId(logo.id)}
+                          title={logo.label}
+                          className={`p-2 rounded-2xl border-2 flex flex-col items-center gap-1 transition-all ${
+                            active
+                              ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-500/20 scale-105 shadow-xs'
+                              : darkMode
+                              ? 'border-slate-800 bg-slate-800/50 hover:border-slate-600'
+                              : 'border-stone-200 bg-stone-50 hover:border-indigo-300'
+                          }`}
+                        >
+                          <img
+                            src={logo.url}
+                            alt={logo.label}
+                            className="w-8 h-8 object-contain drop-shadow-sm"
+                          />
+                          <span className="text-[9px] font-bold truncate w-full text-center text-slate-500 dark:text-slate-400">
+                            {logo.label.split(' ')[0]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">
                     Course Title
@@ -524,22 +571,28 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                   darkMode ? biome.mapBgDark : biome.mapBgLight
                 }`}
               >
-                {/* Biome Unit Header Banner */}
+                {/* Biome Unit Header Banner with 3D Illustrated Logo */}
                 <div
-                  className={`bg-gradient-to-r ${biome.banner} border-b-4 text-white px-5 py-4 flex items-center justify-between`}
+                  className={`bg-gradient-to-r ${biome.banner} border-b-4 text-white px-5 py-4 flex items-center justify-between gap-3`}
                 >
-                  <div>
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-90 flex items-center gap-1.5">
-                      <span>{biome.badgeEmoji}</span>
-                      <span>
-                        Unit {day.dayNumber} • {biome.name}
-                      </span>
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-white/18 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0 shadow-sm">
+                      <img
+                        src={biome.logoUrl}
+                        alt={biome.name}
+                        className="w-9 h-9 object-contain drop-shadow-md"
+                      />
                     </div>
-                    <h2 className="font-display font-extrabold text-lg leading-snug mt-0.5">
-                      {day.focusTopic}
-                    </h2>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-90">
+                        Unit {day.dayNumber} • {biome.name}
+                      </div>
+                      <h2 className="font-display font-extrabold text-lg leading-snug mt-0.5 truncate">
+                        {day.focusTopic}
+                      </h2>
+                    </div>
                   </div>
-                  <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs">
+                  <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs shrink-0">
                     {day.tasks.filter((t) => t.completed).length}/{day.tasks.length}
                   </span>
                 </div>
@@ -645,13 +698,17 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             );
           })}
 
-          {/* Final Boss Exam Trophy */}
+          {/* Final Boss Exam 3D Trophy */}
           <div className="flex flex-col items-center pt-2">
             <button
               onClick={onStartBossExam}
               className="btn-3d w-24 h-24 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 border-b-[6px] border-amber-700 text-white flex items-center justify-center shadow-xl shadow-amber-500/25 hover:scale-105 transition-transform"
             >
-              <Trophy className="w-10 h-10" />
+              <img
+                src={BIOME_3D_LOGOS.trophy}
+                alt="Final Boss Trophy"
+                className="w-14 h-14 object-contain drop-shadow-md"
+              />
             </button>
             <div className="mt-3 text-center">
               <div className="font-display font-extrabold text-sm">
