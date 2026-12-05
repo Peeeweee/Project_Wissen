@@ -123,6 +123,14 @@ export type TutorAttitudeId =
   | 'hype'
   | 'custom';
 
+export type VoxaVoiceId =
+  | 'Puck'
+  | 'Aoede'
+  | 'Kore'
+  | 'Fenrir'
+  | 'Zephyr'
+  | 'Charon';
+
 export interface AppSettings {
   aiProvider: AiProviderId;
   aiModel: string;
@@ -134,6 +142,7 @@ export interface AppSettings {
   darkMode: boolean;
   voiceEnabled: boolean;
   autoSpeakOnMiss: boolean;
+  voxaVoice: VoxaVoiceId;
   tutorAttitude: TutorAttitudeId;
   customAttitude: string;
   studentName: string;

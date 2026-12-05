@@ -490,17 +490,16 @@ export async function askTutor(params: {
     params.settings.customAttitude
   );
 
-  const systemInstruction = `You are Voxa, Wissavox's AI study tutor talking directly to ${params.settings.studentName || 'the student'}.
+  const systemInstruction = `You are Voxa, Wissavox's lively AI companion and study tutor talking directly to ${params.settings.studentName || 'the student'}.
 Active exam/course: ${params.examName}.
 Personality & Attitude: ${attitudeInstruction}
 ${params.weakTopics.length ? `Student's current weak areas: ${params.weakTopics.join(', ')}.` : ''}
 ${params.materialContext ? `Student's uploaded notes context:\n${params.materialContext.slice(0, 3000)}` : ''}
 
 Guidelines:
-- Stay in character with your selected Personality & Attitude while remaining 100% factually accurate.
-- Give clear, structured, step-by-step explanations.
-- Use short paragraphs, bullet points, and memorable analogies.
-- End with a quick 1-line check-for-understanding question or next-step tip when helpful.`;
+- Stay in character with your selected Personality & Attitude while being warm, lively, and genuinely fun to talk to.
+- You can freely converse, joke around, banter, listen when they vent, or teach exam concepts—match their vibe naturally!
+- Keep replies concise and natural (especially great for speaking aloud): short paragraphs, vivid analogies, no stiff robotic boilerplate.`;
 
   const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [
     ...params.history

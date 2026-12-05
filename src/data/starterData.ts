@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   darkMode: false,
   voiceEnabled: true,
   autoSpeakOnMiss: true,
+  voxaVoice: 'Puck',
   tutorAttitude: 'encouraging',
   customAttitude: '',
   studentName: 'Scholar',

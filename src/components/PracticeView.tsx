@@ -168,7 +168,9 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
   const speakCoaching = (text: string) => {
     if (!settings.voiceEnabled) return;
-    speakAsVoxa(text, {
+    void speakAsVoxa(text, {
+      voice: settings.voxaVoice || 'Puck',
+      styleDirection: currentAttitude.option.voiceStyle,
       rate: currentAttitude.option.speechRate,
       pitch: currentAttitude.option.speechPitch,
       onStart: () => setIsSpeaking(true),

@@ -17,9 +17,15 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ADMIN_PROVIDERS, AI_MODEL_CATALOG } from '../data/aiModels';
-import { TUTOR_ATTITUDES } from '../data/tutorAttitudes';
+import { TUTOR_ATTITUDES, VOXA_VOICES } from '../data/tutorAttitudes';
 import { fetchServerAiStatus, testAiConnection } from '../services/aiService';
-import type { AiProviderId, AppSettings, TutorAttitudeId } from '../types';
+import { speakAsVoxa } from '../services/speechService';
+import type {
+  AiProviderId,
+  AppSettings,
+  TutorAttitudeId,
+  VoxaVoiceId,
+} from '../types';
 
 interface SettingsModalProps {
   open: boolean;
@@ -49,6 +55,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [customAttitude, setCustomAttitude] = useState(
     settings.customAttitude || ''
   );
+  const [voxaVoice, setVoxaVoice] = useState<VoxaVoiceId>(
+    settings.voxaVoice || 'Puck'
+  );
   const [ollamaUrl, setOllamaUrl] = useState(
     settings.ollamaUrl || 'http://localhost:11434'
   );
@@ -77,6 +86,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setStudentName(settings.studentName);
     setTutorAttitude(settings.tutorAttitude || 'encouraging');
     setCustomAttitude(settings.customAttitude || '');
+    setVoxaVoice(settings.voxaVoice || 'Puck');
     setTestResult(null);
     void fetchServerAiStatus().then((st) => {
       if (st.serverProviders) setServerProviders(st.serverProviders);
@@ -94,6 +104,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     studentName: studentName.trim() || 'Scholar',
     tutorAttitude,
     customAttitude: customAttitude.trim(),
+    voxaVoice,
     ollamaUrl: ollamaUrl.trim() || 'http://localhost:11434',
     adminKeys,
     geminiApiKey: adminKeys.gemini || '',
@@ -255,6 +266,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                       )}
                     </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <hr className="border-slate-200 dark:border-slate-800" />
+
+          {/* Voxa Neural Voice Picker */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-semibold">
+                Voxa Neural Voice (Lively Studio Quality)
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  void speakAsVoxa(
+                    `Hey ${studentName || 'there'}! I'm ${voxaVoice}, ready to help you crush your exams!`,
+                    { voice: voxaVoice, styleDirection: 'cheerfully and energetically' }
+                  )
+                }
+                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                Preview Voice
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {VOXA_VOICES.map((v) => {
+                const active = voxaVoice === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setVoxaVoice(v.id)}
+                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                      active
+                        ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-500/15 ring-1 ring-indigo-600'
+                        : settings.darkMode
+                        ? 'border-slate-800 bg-slate-800/40 hover:border-slate-700'
+                        : 'border-slate-200 bg-white hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="text-xs font-bold flex items-center gap-1.5">
+                      <span>{v.emoji}</span>
+                      <span>{v.name}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {v.vibe}
+                    </p>
                   </button>
                 );
               })}

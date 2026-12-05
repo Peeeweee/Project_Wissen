@@ -5,13 +5,17 @@ import {
   runAiChat,
   type ChatPayload,
 } from '../api/_lib/aiEngine';
+import {
+  synthesizeNeuralSpeech,
+  transcribeWithWhisper,
+} from '../api/_lib/voiceEngine';
 
-async function readBody(req: NodeJS.ReadableStream): Promise<string> {
+async function readBuffer(req: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 export function aiProxyPlugin(): Plugin {
@@ -37,7 +41,7 @@ export function aiProxyPlugin(): Plugin {
         if (url === '/api/ai/chat' && req.method === 'POST') {
           res.setHeader('Content-Type', 'application/json');
           try {
-            const raw = await readBody(req);
+            const raw = (await readBuffer(req)).toString('utf8');
             const payload = JSON.parse(raw) as ChatPayload;
             const result = await runAiChat(payload, env, 'http://localhost:5173');
             res.statusCode = 200;
@@ -47,6 +51,70 @@ export function aiProxyPlugin(): Plugin {
             res.end(
               JSON.stringify({
                 error: err instanceof Error ? err.message : 'AI proxy error',
+              })
+            );
+          }
+          return;
+        }
+
+        if (url === '/api/ai/tts' && req.method === 'POST') {
+          try {
+            const raw = (await readBuffer(req)).toString('utf8');
+            const body = JSON.parse(raw) as {
+              text?: string;
+              voice?: string;
+              styleDirection?: string;
+            };
+            const wav = await synthesizeNeuralSpeech({
+              text: body.text || '',
+              voice: body.voice,
+              styleDirection: body.styleDirection,
+              env,
+            });
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'audio/wav');
+            res.end(Buffer.from(wav));
+          } catch (err) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(
+              JSON.stringify({
+                error: err instanceof Error ? err.message : 'TTS failed',
+              })
+            );
+          }
+          return;
+        }
+
+        if (url === '/api/ai/stt' && req.method === 'POST') {
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const buf = await readBuffer(req);
+            const contentType = req.headers['content-type'] || '';
+            const webReq = new Request('http://localhost/api/ai/stt', {
+              method: 'POST',
+              headers: { 'content-type': contentType },
+              body: new Uint8Array(buf),
+            });
+            const formData = await webReq.formData();
+            const audio = formData.get('audio');
+            if (!(audio instanceof Blob)) {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Audio file is required' }));
+              return;
+            }
+            const text = await transcribeWithWhisper({
+              audioBlob: audio,
+              fileName: 'recording.webm',
+              env,
+            });
+            res.statusCode = 200;
+            res.end(JSON.stringify({ text }));
+          } catch (err) {
+            res.statusCode = 500;
+            res.end(
+              JSON.stringify({
+                error: err instanceof Error ? err.message : 'STT failed',
               })
             );
           }
