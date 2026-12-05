@@ -31,7 +31,7 @@ import type {
   TutorAttitudeId,
   WeakArea,
 } from '../types';
-import { BiomeMapCard } from './BiomeMapCard';
+import { assignBiomesForCourse, BiomeMapCard } from './BiomeMapCard';
 import { VoxaMascot } from './VoxaMascot';
 
 interface JourneyViewProps {
@@ -63,73 +63,13 @@ interface JourneyViewProps {
   onGoToReview: () => void;
 }
 
-interface BiomeTheme {
-  name: string;
-  logoUrl: string;
-  banner: string;
-  mapBgLight: string;
-  mapBgDark: string;
-  trailStroke: string;
-  activeNode: string;
-  scenery: [string, string, string];
-}
-
-const BIOME_THEMES: BiomeTheme[] = [
-  {
-    name: 'Nebula Observatory',
-    logoUrl: BIOME_3D_LOGOS.nebula,
-    banner: 'from-indigo-600 via-violet-600 to-purple-600 border-indigo-900',
-    mapBgLight: 'bg-gradient-to-b from-indigo-50/90 via-violet-50/50 to-white border-indigo-200/80',
-    mapBgDark: 'bg-gradient-to-b from-indigo-950/60 via-slate-900 to-slate-900 border-indigo-800/50',
-    trailStroke: '#818CF8',
-    activeNode: 'bg-indigo-600 border-indigo-800 ring-indigo-500/25',
-    scenery: ['✨', '🪐', '☄️'],
-  },
-  {
-    name: 'Emerald Canopy',
-    logoUrl: BIOME_3D_LOGOS.canopy,
-    banner: 'from-emerald-500 via-teal-500 to-green-600 border-emerald-800',
-    mapBgLight: 'bg-gradient-to-b from-emerald-50/90 via-teal-50/50 to-white border-emerald-200/80',
-    mapBgDark: 'bg-gradient-to-b from-emerald-950/50 via-slate-900 to-slate-900 border-emerald-800/50',
-    trailStroke: '#34D399',
-    activeNode: 'bg-emerald-600 border-emerald-800 ring-emerald-500/25',
-    scenery: ['🍃', '🌲', '🦋'],
-  },
-  {
-    name: 'Amber Canyon',
-    logoUrl: BIOME_3D_LOGOS.canyon,
-    banner: 'from-amber-500 via-orange-500 to-rose-500 border-orange-800',
-    mapBgLight: 'bg-gradient-to-b from-amber-50/90 via-orange-50/50 to-white border-amber-200/80',
-    mapBgDark: 'bg-gradient-to-b from-amber-950/50 via-slate-900 to-slate-900 border-amber-800/50',
-    trailStroke: '#FBBF24',
-    activeNode: 'bg-orange-500 border-orange-800 ring-orange-500/25',
-    scenery: ['☀️', '🏜️', '🦅'],
-  },
-  {
-    name: 'Abyssal Reef',
-    logoUrl: BIOME_3D_LOGOS.reef,
-    banner: 'from-sky-500 via-cyan-500 to-blue-600 border-blue-800',
-    mapBgLight: 'bg-gradient-to-b from-sky-50/90 via-cyan-50/50 to-white border-sky-200/80',
-    mapBgDark: 'bg-gradient-to-b from-sky-950/50 via-slate-900 to-slate-900 border-sky-800/50',
-    trailStroke: '#38BDF8',
-    activeNode: 'bg-sky-600 border-sky-800 ring-sky-500/25',
-    scenery: ['🫧', '🐚', '🐋'],
-  },
-  {
-    name: 'Summit Citadel',
-    logoUrl: BIOME_3D_LOGOS.summit,
-    banner: 'from-fuchsia-600 via-pink-600 to-rose-600 border-pink-900',
-    mapBgLight: 'bg-gradient-to-b from-fuchsia-50/90 via-pink-50/50 to-white border-fuchsia-200/80',
-    mapBgDark: 'bg-gradient-to-b from-fuchsia-950/50 via-slate-900 to-slate-900 border-fuchsia-800/50',
-    trailStroke: '#E879F9',
-    activeNode: 'bg-fuchsia-600 border-fuchsia-800 ring-fuchsia-500/25',
-    scenery: ['🏔️', '💎', '🚩'],
-  },
+const COURSE_CARD_BANNERS = [
+  'from-indigo-600 via-violet-600 to-purple-600',
+  'from-emerald-500 via-teal-500 to-green-600',
+  'from-amber-500 via-orange-500 to-rose-500',
+  'from-sky-500 via-cyan-500 to-blue-600',
+  'from-fuchsia-600 via-pink-600 to-rose-600',
 ];
-
-// Normalized X positions (%) for winding S-curve inside each Biome Map
-const X_PCT_PATTERN = [50, 28, 72, 34, 66, 50];
-const ROW_HEIGHT = 154;
 
 export const JourneyView: React.FC<JourneyViewProps> = ({
   studyPlan,
@@ -245,7 +185,8 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
               const cPct = cTasks.length
                 ? Math.round((cDone / cTasks.length) * 100)
                 : 0;
-              const accent = BIOME_THEMES[cIdx % BIOME_THEMES.length];
+              const banner =
+                COURSE_CARD_BANNERS[cIdx % COURSE_CARD_BANNERS.length];
 
               return (
                 <div
@@ -263,14 +204,14 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                 >
                   {/* Vibrant Top Strip */}
                   <div
-                    className={`h-2.5 w-full bg-gradient-to-r ${accent.banner}`}
+                    className={`h-2.5 w-full bg-gradient-to-r ${banner}`}
                   />
 
                   <div className="p-4 sm:p-5 space-y-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
-                          className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${accent.banner} p-1.5 flex items-center justify-center shrink-0 shadow-sm`}
+                          className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${banner} p-1.5 flex items-center justify-center shrink-0 shadow-sm`}
                         >
                           <img
                             src={resolveCourseLogo(course.examName, course.iconId).url}
@@ -335,7 +276,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                       </div>
                       <div className="w-full h-2 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
                         <div
-                          className={`h-full rounded-full bg-gradient-to-r ${accent.banner} transition-all duration-500`}
+                          className={`h-full rounded-full bg-gradient-to-r ${banner} transition-all duration-500`}
                           style={{ width: `${Math.max(6, cPct)}%` }}
                         />
                       </div>
@@ -542,23 +483,30 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
           )}
         </section>
 
-        {/* Educato-Inspired Illustrated World-Map Biome Units */}
+        {/* Topic-Matched Illustrated World-Map Biome Units */}
         <div className="space-y-8 pb-6">
-          {studyPlan.days.map((day, dayIdx) => (
-            <BiomeMapCard
-              key={day.id}
-              day={day}
-              dayIndex={dayIdx}
-              activeTaskId={activeNode?.task.id}
-              attitude={settings.tutorAttitude}
-              onStartLesson={onStartLesson}
-              onMascotTap={() =>
-                onAskVoxa(
-                  `Hey Voxa! Give me a quick, fun pep talk and 1 key tip for "${day.focusTopic}"!`
-                )
-              }
-            />
-          ))}
+          {(() => {
+            const assignedWorlds = assignBiomesForCourse(
+              studyPlan.examName,
+              studyPlan.days
+            );
+            return studyPlan.days.map((day, dayIdx) => (
+              <BiomeMapCard
+                key={day.id}
+                day={day}
+                dayIndex={dayIdx}
+                world={assignedWorlds[dayIdx]}
+                activeTaskId={activeNode?.task.id}
+                attitude={settings.tutorAttitude}
+                onStartLesson={onStartLesson}
+                onMascotTap={() =>
+                  onAskVoxa(
+                    `Hey Voxa! Give me a quick, fun pep talk and 1 key tip for "${day.focusTopic}"!`
+                  )
+                }
+              />
+            ));
+          })()}
 
           {/* Final Boss Exam 3D Trophy */}
           <div className="flex flex-col items-center pt-2">
