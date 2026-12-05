@@ -664,6 +664,76 @@ Grade their clarity, accuracy, and completeness from 0 to 100.`;
   };
 }
 
+/** Compress photo cleanly on canvas and extract structured study notes via Gemini 3 Vision */
+export async function scanPhotoNotes(file: File): Promise<{
+  title: string;
+  content: string;
+  summary: string;
+  keyTopics: string[];
+}> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.readAsDataURL(file);
+  });
+
+  // Resize large phone photos down to max 1400px JPEG for blazing-fast Edge upload
+  const compressedBase64 = await new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1400;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx?.drawImage(img, 0, 0, width, height);
+      const jpegUrl = canvas.toDataURL('image/jpeg', 0.82);
+      resolve(jpegUrl.split(',')[1] || '');
+    };
+    img.onerror = () => resolve(dataUrl.split(',')[1] || '');
+    img.src = dataUrl;
+  });
+
+  const res = await fetch('/api/ai/vision', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      imageBase64: compressedBase64,
+      mimeType: 'image/jpeg',
+    }),
+  });
+
+  const data = (await res.json().catch(() => null)) as {
+    title?: string;
+    content?: string;
+    summary?: string;
+    keyTopics?: string[];
+    error?: string;
+  } | null;
+
+  if (!res.ok || !data?.content) {
+    throw new Error(data?.error || 'Could not scan photo notes.');
+  }
+
+  return {
+    title: data.title || 'Scanned Study Notes',
+    content: data.content,
+    summary: data.summary || '',
+    keyTopics: data.keyTopics || [],
+  };
+}
+
 function buildOfflineStudyPlan(params: {
   examName: string;
   targetScore: string;

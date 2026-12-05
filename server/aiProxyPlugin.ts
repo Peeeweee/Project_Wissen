@@ -7,6 +7,7 @@ import {
 } from '../api/_lib/aiEngine';
 import { transcribeWithWhisper } from '../api/_lib/voiceEngine';
 import { synthesizeBestNeuralSpeech } from '../api/_lib/ttsNodeEngine';
+import { runVisionExtract } from '../api/ai/vision';
 
 async function readBuffer(req: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -118,6 +119,32 @@ export function aiProxyPlugin(): Plugin {
             res.end(
               JSON.stringify({
                 error: err instanceof Error ? err.message : 'STT failed',
+              })
+            );
+          }
+          return;
+        }
+
+        if (url === '/api/ai/vision' && req.method === 'POST') {
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const raw = (await readBuffer(req)).toString('utf8');
+            const body = JSON.parse(raw) as {
+              imageBase64?: string;
+              mimeType?: string;
+            };
+            const result = await runVisionExtract({
+              imageBase64: body.imageBase64 || '',
+              mimeType: body.mimeType || 'image/jpeg',
+              env,
+            });
+            res.statusCode = 200;
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            res.statusCode = 500;
+            res.end(
+              JSON.stringify({
+                error: err instanceof Error ? err.message : 'Vision scan failed',
               })
             );
           }

@@ -1,21 +1,26 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
+  Camera,
   CheckCircle2,
   FileUp,
   Loader2,
   Sparkles,
   X,
+  Zap,
 } from 'lucide-react';
+import { EXAM_PACKS, type ExamPack } from '../data/examPacks';
 import { TUTOR_ATTITUDES } from '../data/tutorAttitudes';
 import {
   analyzeStudyMaterial,
   generateQuizQuestions,
   generateStudyPlan,
+  scanPhotoNotes,
 } from '../services/aiService';
 import { extractTextFromFile } from '../services/fileParser';
 import type {
   AppSettings,
+  Flashcard,
   QuizQuestion,
   StudyMaterial,
   StudyPlan,
@@ -31,6 +36,7 @@ interface OnboardingViewProps {
   onComplete: (result: {
     plan?: StudyPlan;
     questions?: QuizQuestion[];
+    flashcards?: Flashcard[];
     material?: StudyMaterial;
   }) => void;
 }
@@ -52,6 +58,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   onComplete,
 }) => {
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
   const [topic, setTopic] = useState('');
   const [attitude, setAttitude] = useState<TutorAttitudeId>(
     settings.tutorAttitude || 'encouraging'
@@ -84,6 +91,44 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       setLoadingStep(null);
       if (fileRef.current) fileRef.current.value = '';
     }
+  };
+
+  const handlePhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setLoadingStep('Scanning your photo with Gemini 3 Vision...');
+    try {
+      const scanned = await scanPhotoNotes(file);
+      setUploadedFile({
+        title: scanned.title,
+        fileName: file.name,
+        fileType: 'txt',
+        text: scanned.content,
+      });
+      setTopic(scanned.title);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Could not scan that photo.'
+      );
+    } finally {
+      setLoadingStep(null);
+      if (photoRef.current) photoRef.current.value = '';
+    }
+  };
+
+  const handleLoadInstantPack = (pack: ExamPack) => {
+    onUpdateSettings({
+      tutorAttitude: attitude,
+      customAttitude: customAttitude.trim(),
+      activeExam: pack.plan.examName,
+      hasOnboarded: true,
+    });
+    onComplete({
+      plan: pack.plan,
+      questions: pack.questions,
+      flashcards: pack.flashcards,
+    });
   };
 
   const handleStart = async (e: React.FormEvent) => {
@@ -231,11 +276,32 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 onChange={handleFilePick}
                 className="hidden"
               />
+              <input
+                ref={photoRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePhotoPick}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => photoRef.current?.click()}
+                title="Snap a photo of notes or textbook"
+                className={`px-3.5 py-3.5 rounded-2xl border-2 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors ${
+                  settings.darkMode
+                    ? 'border-slate-700 bg-slate-800 text-slate-200 hover:border-indigo-500'
+                    : 'border-stone-200 bg-white text-slate-700 hover:border-indigo-400'
+                }`}
+              >
+                <Camera className="w-4 h-4 text-indigo-500" />
+                <span className="hidden sm:inline">Photo</span>
+              </button>
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 title="Upload PDF or Notes"
-                className={`px-4 py-3.5 rounded-2xl border-2 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors ${
+                className={`px-3.5 py-3.5 rounded-2xl border-2 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors ${
                   uploadedFile
                     ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
                     : settings.darkMode
@@ -249,7 +315,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   <FileUp className="w-4 h-4" />
                 )}
                 <span className="hidden sm:inline">
-                  {uploadedFile ? 'PDF Added' : 'Upload PDF'}
+                  {uploadedFile ? 'Added' : 'PDF'}
                 </span>
               </button>
             </div>
@@ -267,24 +333,35 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               </div>
             )}
 
-            {/* Quick 1-Tap Subject Pills */}
-            <div className="flex flex-wrap gap-2">
-              {POPULAR_SUBJECTS.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => setTopic(s.label)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border-2 transition-all ${
-                    topic === s.label
-                      ? 'bg-indigo-600 border-indigo-600 text-white'
-                      : settings.darkMode
-                      ? 'bg-slate-800 border-slate-700 text-slate-300 hover:border-indigo-500'
-                      : 'bg-stone-50 border-stone-200 text-slate-700 hover:border-indigo-300'
-                  }`}
-                >
-                  {s.emoji} {s.label}
-                </button>
-              ))}
+            {/* 1-Click Instant Exam Packs (0ms Start!) */}
+            <div className="space-y-2 pt-1">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
+                <Zap className="w-3.5 h-3.5 fill-current" />
+                1-Click Instant Exam Packs (Zero Wait!)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {EXAM_PACKS.map((pack) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    disabled={Boolean(loadingStep)}
+                    onClick={() => handleLoadInstantPack(pack)}
+                    className={`p-3 rounded-2xl border-2 text-left transition-all hover:scale-[1.01] ${
+                      settings.darkMode
+                        ? 'bg-slate-800/70 border-slate-700 hover:border-indigo-500'
+                        : 'bg-stone-50/80 border-stone-200 hover:border-indigo-400 hover:bg-indigo-50/40'
+                    }`}
+                  >
+                    <div className="text-xs font-extrabold flex items-center gap-1.5">
+                      <span>{pack.emoji}</span>
+                      <span>{pack.title}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {pack.subtitle}
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 

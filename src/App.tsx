@@ -97,10 +97,11 @@ export function App() {
         canCancel={state.settings.hasOnboarded}
         onCancel={() => setShowNewTopicModal(false)}
         onUpdateSettings={updateSettings}
-        onComplete={({ plan, questions, material }) => {
+        onComplete={({ plan, questions, flashcards, material }) => {
           if (material) addMaterial(material);
           if (plan) setStudyPlan(plan);
           if (questions && questions.length > 0) addQuestions(questions);
+          if (flashcards && flashcards.length > 0) addFlashcards(flashcards);
           setShowNewTopicModal(false);
           setActiveLesson(null);
           setActiveTab('journey');
