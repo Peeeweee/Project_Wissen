@@ -1,4 +1,5 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { getServerKey } from './aiEngine.js';
 
 export type VoxaVoiceId =
   | 'Zephyr'
@@ -11,27 +12,100 @@ export type VoxaVoiceId =
   | 'Natasha';
 
 const EDGE_VOICE_MAP: Record<VoxaVoiceId, string> = {
-  Zephyr: 'en-US-JennyNeural', // Educato Plumi-style: bright, lively US female
-  Blessica: 'en-US-AvaMultilingualNeural', // Natural Multilingual HD Taglish/PH female
-  Angelo: 'en-US-AndrewMultilingualNeural', // Natural Multilingual HD Taglish/PH male
-  Aoede: 'en-US-EmmaMultilingualNeural', // Warm, bubbly Multilingual HD female
-  Puck: 'en-US-BrianMultilingualNeural', // Smooth, chill Multilingual HD male
-  Fenrir: 'en-US-GuyNeural', // Bold, energetic hype coach
-  Kore: 'en-GB-SoniaNeural', // Crisp, sarcastic British coach
-  Natasha: 'en-AU-NatashaNeural', // Chill, friendly Australian buddy
+  Zephyr: 'en-US-JennyNeural',
+  Blessica: 'en-US-AvaMultilingualNeural',
+  Angelo: 'en-US-AndrewMultilingualNeural',
+  Aoede: 'en-US-EmmaMultilingualNeural',
+  Puck: 'en-US-BrianMultilingualNeural',
+  Fenrir: 'en-US-GuyNeural',
+  Kore: 'en-GB-SoniaNeural',
+  Natasha: 'en-AU-NatashaNeural',
 };
+
+const ORPHEUS_VOICE_MAP: Record<VoxaVoiceId, string> = {
+  Zephyr: 'tara', // Super lively, expressive female
+  Blessica: 'mia', // Warm, expressive multilingual-friendly female
+  Angelo: 'leo', // Upbeat, natural young male
+  Aoede: 'zoe', // Bubbly, cheerful female
+  Puck: 'zac', // Chill, witty male
+  Fenrir: 'dan', // Bold, energetic hype coach
+  Kore: 'leah', // Crisp, confident female
+  Natasha: 'jess', // Friendly, breezy female
+};
+
+// Track if Groq Orpheus returned model_terms_required in this warm serverless instance
+// so we don't waste 400ms retrying it on every single call until terms are accepted!
+let orpheusTermsBlockedUntil = 0;
 
 function sanitizeForSpeech(text: string): string {
   return text
     .replace(/[<>&"']/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 1200);
+    .slice(0, 900);
 }
 
 /**
- * Direct, fast, unlimited Microsoft Edge Neural Voices (Azure Neural TTS).
- * Zero wasted 400 retries; supports optional KAGGLE_TTS_URL if configured later.
+ * Ultra-fast (~300-500ms) Expressive Neural TTS via Groq Orpheus (canopyai/Orpheus-TTS).
+ * Zero browser download, studio-quality lively human voices.
+ */
+async function tryGroqOrpheus(params: {
+  text: string;
+  voiceKey: VoxaVoiceId;
+  env: Record<string, string | undefined>;
+}): Promise<{ buffer: Buffer; contentType: string; engine: string } | null> {
+  if (Date.now() < orpheusTermsBlockedUntil) return null;
+  const groqKey = getServerKey('groq', params.env);
+  if (!groqKey) return null;
+
+  const orpheusVoice = ORPHEUS_VOICE_MAP[params.voiceKey] || 'tara';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/audio/speech', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${groqKey}`,
+      },
+      body: JSON.stringify({
+        model: 'canopylabs/orpheus-v1-english',
+        voice: orpheusVoice,
+        input: params.text.slice(0, 500),
+        response_format: 'wav',
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      if (/model_terms_required|terms acceptance/i.test(errText)) {
+        // Cache for 60s so subsequent calls skip straight to Edge TTS with 0ms penalty
+        orpheusTermsBlockedUntil = Date.now() + 60_000;
+      }
+      return null;
+    }
+
+    const arr = await res.arrayBuffer();
+    if (arr.byteLength < 500) return null;
+    return {
+      buffer: Buffer.from(arr),
+      contentType: 'audio/wav',
+      engine: `groq-orpheus:${orpheusVoice}`,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Primary TTS Router:
+ * 1. Optional Kaggle Kokoro-82M GPU (if KAGGLE_TTS_URL set)
+ * 2. Groq Orpheus TTS (~350ms, 20x faster! Auto-activates the instant Groq terms are accepted)
+ * 3. Unlimited Microsoft Edge Neural Voices (warm fallback)
  */
 export async function synthesizeBestNeuralSpeech(params: {
   text: string;
@@ -47,18 +121,15 @@ export async function synthesizeBestNeuralSpeech(params: {
     params.voice && params.voice in EDGE_VOICE_MAP ? params.voice : 'Zephyr'
   ) as VoxaVoiceId;
 
-  // Keep native Filipino/Taglish voices on fil-PH Edge Neural Voices for authentic PH accent;
-  // route English studio voices to Kaggle Kokoro-82M GPU worker when configured!
-  const isFilipinoVoice = voiceKey === 'Blessica' || voiceKey === 'Angelo';
+  // 1. Optional Kaggle GPU Worker
   const kaggleUrl = (
     params.kaggleTtsUrl ||
     params.env.KAGGLE_TTS_URL ||
     ''
   ).trim();
-
-  if (kaggleUrl && !isFilipinoVoice) {
+  if (kaggleUrl) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
+    const timer = setTimeout(() => controller.abort(), 3000);
     try {
       const r = await fetch(`${kaggleUrl.replace(/\/+$/, '')}/tts`, {
         method: 'POST',
@@ -66,7 +137,7 @@ export async function synthesizeBestNeuralSpeech(params: {
         body: JSON.stringify({
           text: cleanText,
           voice: voiceKey,
-          rate: params.rate ?? 1.05,
+          rate: params.rate ?? 1.08,
         }),
         signal: controller.signal,
       });
@@ -81,20 +152,27 @@ export async function synthesizeBestNeuralSpeech(params: {
         }
       }
     } catch {
-      // Seamless 0ms fallback to Edge Neural Voices if Kaggle session is off
+      // fall through
     } finally {
       clearTimeout(timer);
     }
   }
 
-  const edgeVoice = EDGE_VOICE_MAP[voiceKey];
+  // 2. Groq Orpheus TTS (~350ms on Groq LPU!)
+  const orpheus = await tryGroqOrpheus({
+    text: cleanText,
+    voiceKey,
+    env: params.env,
+  });
+  if (orpheus) return orpheus;
 
+  // 3. Microsoft Edge Neural Voices fallback
+  const edgeVoice = EDGE_VOICE_MAP[voiceKey];
   const ratePct = Math.round(((params.rate ?? 1.08) - 1) * 100);
   const rateStr = `${ratePct >= 0 ? '+' : ''}${Math.max(-25, Math.min(35, ratePct))}%`;
   const pitchHz = Math.round(((params.pitch ?? 1.0) - 1) * 35);
   const pitchStr = `${pitchHz >= 0 ? '+' : ''}${Math.max(-15, Math.min(15, pitchHz))}Hz`;
 
-  // Use lightweight 24kHz 48kbps MP3 + tight socket lifecycle for fastest serverless TTS
   const tts = new MsEdgeTTS();
   try {
     await tts.setMetadata(
