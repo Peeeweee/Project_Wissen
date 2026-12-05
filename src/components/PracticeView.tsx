@@ -223,6 +223,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       styleDirection: currentAttitude.option.voiceStyle,
       rate: currentAttitude.option.speechRate,
       pitch: currentAttitude.option.speechPitch,
+      kaggleTtsUrl: settings.kaggleTtsUrl || undefined,
       onStart: () => setIsSpeaking(true),
       onAudioLevel: (lvl) => setAudioLevel(lvl),
       onEnd: () => {

@@ -104,9 +104,10 @@ async function fetchTtsArrayBuffer(
   voice: VoxaVoiceId,
   rate: number,
   pitch: number,
+  kaggleTtsUrl: string | undefined,
   signal: AbortSignal
 ): Promise<ArrayBuffer> {
-  const cacheKey = `${voice}|${rate}|${pitch}|${chunkText}`;
+  const cacheKey = `${voice}|${rate}|${pitch}|${kaggleTtsUrl || ''}|${chunkText}`;
   const cached = bufferCache.get(cacheKey);
   if (cached) {
     return cached.slice(0);
@@ -120,6 +121,7 @@ async function fetchTtsArrayBuffer(
       voice,
       rate,
       pitch,
+      kaggleTtsUrl: kaggleTtsUrl || undefined,
     }),
     signal,
   });
@@ -202,6 +204,7 @@ export async function speakAsVoxa(
     styleDirection?: string;
     rate?: number;
     pitch?: number;
+    kaggleTtsUrl?: string;
     onStart?: () => void;
     onEnd?: () => void;
     onAudioLevel?: (level: number) => void;
@@ -232,7 +235,14 @@ export async function speakAsVoxa(
   try {
     // Fire all chunk fetches immediately in parallel; play chunk 1 the instant it arrives!
     const fetchPromises = chunks.map((chunk) =>
-      fetchTtsArrayBuffer(chunk, voice, rate, pitch, controller.signal)
+      fetchTtsArrayBuffer(
+        chunk,
+        voice,
+        rate,
+        pitch,
+        options?.kaggleTtsUrl,
+        controller.signal
+      )
     );
 
     let started = false;

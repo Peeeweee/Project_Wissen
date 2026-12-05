@@ -39,22 +39,36 @@ export async function synthesizeBestNeuralSpeech(params: {
   styleDirection?: string;
   rate?: number;
   pitch?: number;
+  kaggleTtsUrl?: string;
   env: Record<string, string | undefined>;
 }): Promise<{ buffer: Buffer; contentType: string; engine: string }> {
   const cleanText = sanitizeForSpeech(params.text);
+  const voiceKey = (
+    params.voice && params.voice in EDGE_VOICE_MAP ? params.voice : 'Zephyr'
+  ) as VoxaVoiceId;
 
-  // Optional Phase 4 hook: if owner deploys a Kaggle GPU TTS worker (Kokoro-82M / Orpheus-TTS)
-  const kaggleUrl = (params.env.KAGGLE_TTS_URL || '').trim();
-  if (kaggleUrl) {
+  // Keep native Filipino/Taglish voices on fil-PH Edge Neural Voices for authentic PH accent;
+  // route English studio voices to Kaggle Kokoro-82M GPU worker when configured!
+  const isFilipinoVoice = voiceKey === 'Blessica' || voiceKey === 'Angelo';
+  const kaggleUrl = (
+    params.kaggleTtsUrl ||
+    params.env.KAGGLE_TTS_URL ||
+    ''
+  ).trim();
+
+  if (kaggleUrl && !isFilipinoVoice) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
     try {
       const r = await fetch(`${kaggleUrl.replace(/\/+$/, '')}/tts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: cleanText,
-          voice: params.voice || 'Zephyr',
-          style: params.styleDirection,
+          voice: voiceKey,
+          rate: params.rate ?? 1.05,
         }),
+        signal: controller.signal,
       });
       if (r.ok) {
         const arr = await r.arrayBuffer();
@@ -62,18 +76,17 @@ export async function synthesizeBestNeuralSpeech(params: {
           return {
             buffer: Buffer.from(arr),
             contentType: r.headers.get('content-type') || 'audio/wav',
-            engine: 'kaggle-gpu',
+            engine: `kaggle-kokoro:${voiceKey}`,
           };
         }
       }
     } catch {
-      // Fall through cleanly to Edge Neural TTS
+      // Seamless 0ms fallback to Edge Neural Voices if Kaggle session is off
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  const voiceKey = (
-    params.voice && params.voice in EDGE_VOICE_MAP ? params.voice : 'Zephyr'
-  ) as VoxaVoiceId;
   const edgeVoice = EDGE_VOICE_MAP[voiceKey];
 
   const ratePct = Math.round(((params.rate ?? 1.05) - 1) * 100);

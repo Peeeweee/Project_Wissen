@@ -43,11 +43,13 @@ export default async function handler(
 
     const result = await synthesizeBestNeuralSpeech({
       text,
-      voice: typeof body.voice === 'string' ? body.voice : 'Puck',
+      voice: typeof body.voice === 'string' ? body.voice : 'Zephyr',
       styleDirection:
         typeof body.styleDirection === 'string' ? body.styleDirection : undefined,
       rate: typeof body.rate === 'number' ? body.rate : undefined,
       pitch: typeof body.pitch === 'number' ? body.pitch : undefined,
+      kaggleTtsUrl:
+        typeof body.kaggleTtsUrl === 'string' ? body.kaggleTtsUrl : undefined,
       env: process.env,
     });
 

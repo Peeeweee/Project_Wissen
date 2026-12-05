@@ -69,6 +69,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [ollamaUrl, setOllamaUrl] = useState(
     settings.ollamaUrl || 'http://localhost:11434'
   );
+  const [kaggleTtsUrl, setKaggleTtsUrl] = useState(
+    settings.kaggleTtsUrl || ''
+  );
   const [adminKeys, setAdminKeys] = useState<Record<string, string>>({
     ...(settings.adminKeys || {}),
     ...(settings.geminiApiKey && !settings.adminKeys?.gemini
@@ -116,6 +119,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     voxaVoice,
     tutorLanguage,
     ollamaUrl: ollamaUrl.trim() || 'http://localhost:11434',
+    kaggleTtsUrl: kaggleTtsUrl.trim(),
     adminKeys,
     geminiApiKey: adminKeys.gemini || '',
   });
@@ -301,6 +305,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   void speakAsVoxa(sample, {
                     voice: voxaVoice,
                     styleDirection: 'cheerfully and energetically',
+                    kaggleTtsUrl: kaggleTtsUrl.trim() || undefined,
                   });
                 }}
                 className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
@@ -604,6 +609,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     placeholder="http://localhost:11434"
                     className={`w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputClass}`}
                   />
+                </div>
+
+                <div className="space-y-1 pt-1">
+                  <label className="font-semibold block">
+                    Kaggle Studio Voice URL (Optional Kokoro-82M GPU Worker)
+                  </label>
+                  <input
+                    type="text"
+                    value={kaggleTtsUrl}
+                    onChange={(e) => setKaggleTtsUrl(e.target.value)}
+                    placeholder="https://xxxx.trycloudflare.com"
+                    className={`w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputClass}`}
+                  />
+                  <p className="text-[10px] text-slate-400">
+                    Run kaggle/wissavox_kokoro_tts.ipynb on free Kaggle T4 GPU and paste the tunnel URL here (or set KAGGLE_TTS_URL in Vercel). Falls back to Edge Neural Voices automatically when offline.
+                  </p>
                 </div>
               </div>
             )}

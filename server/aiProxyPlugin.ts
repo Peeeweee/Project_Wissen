@@ -65,6 +65,7 @@ export function aiProxyPlugin(): Plugin {
               styleDirection?: string;
               rate?: number;
               pitch?: number;
+              kaggleTtsUrl?: string;
             };
             const result = await synthesizeBestNeuralSpeech({
               text: body.text || '',
@@ -72,6 +73,7 @@ export function aiProxyPlugin(): Plugin {
               styleDirection: body.styleDirection,
               rate: body.rate,
               pitch: body.pitch,
+              kaggleTtsUrl: body.kaggleTtsUrl,
               env,
             });
             res.statusCode = 200;

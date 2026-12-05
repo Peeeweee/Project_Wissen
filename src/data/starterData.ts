@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiModel: 'auto',
   adminKeys: {},
   ollamaUrl: 'http://localhost:11434',
+  kaggleTtsUrl: '',
   geminiApiKey: '',
   geminiModel: 'gemini-3-flash-preview',
   darkMode: false,

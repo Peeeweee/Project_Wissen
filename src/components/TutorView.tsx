@@ -168,6 +168,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
       styleDirection: currentAttitude.option.voiceStyle,
       rate: currentAttitude.option.speechRate,
       pitch: currentAttitude.option.speechPitch,
+      kaggleTtsUrl: settings.kaggleTtsUrl || undefined,
       onStart: () => setSpeakingId(id),
       onAudioLevel: (lvl) => setAudioLevel(lvl),
       onEnd: () => {

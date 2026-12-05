@@ -141,6 +141,7 @@ export interface AppSettings {
   aiModel: string;
   adminKeys: Record<string, string>;
   ollamaUrl: string;
+  kaggleTtsUrl: string;
   // Legacy fields kept for safe localStorage migration
   geminiApiKey: string;
   geminiModel: string;
