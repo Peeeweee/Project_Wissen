@@ -226,11 +226,13 @@ export const TutorView: React.FC<TutorViewProps> = ({
           setSpeechDetected(false);
           setAudioLevel(0);
           if (mode === 'voice-call' && handsFreeActiveRef.current) {
-            setMicError('No speech caught — tap the mic to resume call.');
+            setMicError('Mic captured silence — check your browser mic input or type below.');
             setHandsFreeActive(false);
             handsFreeActiveRef.current = false;
           } else {
-            setMicError('Recording was too short — try speaking a bit longer.');
+            setMicError(
+              'Mic captured silence (no voice detected). Check Brave mic permissions/input device, or type below!'
+            );
           }
         },
         onComplete: async (blob) => {
@@ -717,6 +719,21 @@ export const TutorView: React.FC<TutorViewProps> = ({
               </p>
             )}
           </div>
+
+          {/* Live Mic Signal Bar when recording so user sees real audio input */}
+          {recording && (
+            <div className="w-48 space-y-1">
+              <div className="w-full h-2 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-400 to-rose-500 transition-all duration-75"
+                  style={{ width: `${Math.max(4, Math.round(audioLevel * 100))}%` }}
+                />
+              </div>
+              <div className="text-[10px] font-bold text-slate-400">
+                {audioLevel > 0.05 ? 'Mic signal detected ✓' : 'Speak closer to mic...'}
+              </div>
+            </div>
+          )}
 
           {/* Giant Tactile Call Button */}
           <div className="flex flex-wrap items-center justify-center gap-3">

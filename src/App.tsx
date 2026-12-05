@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { FlashcardsView } from './components/FlashcardsView';
 import { JourneyView } from './components/JourneyView';
+import { LandingView } from './components/LandingView';
 import { Layout } from './components/Layout';
 import { OnboardingView } from './components/OnboardingView';
 import {
@@ -10,7 +11,7 @@ import {
 import { SettingsModal } from './components/SettingsModal';
 import { TutorView } from './components/TutorView';
 import { useWissavoxStore } from './store/useWissavoxStore';
-import type { NavTab, StudyTask } from './types';
+import type { NavTab, StudyMaterial, StudyTask } from './types';
 
 export function App() {
   const {
@@ -18,6 +19,8 @@ export function App() {
     derived,
     updateSettings,
     setStudyPlan,
+    switchCourse,
+    deleteCourse,
     toggleStudyTask,
     addQuestions,
     recordQuizAttempt,
@@ -25,16 +28,17 @@ export function App() {
     rateFlashcard,
     deleteFlashcard,
     addMaterial,
+    deleteMaterial,
     appendChatMessages,
     clearChat,
     resetAllData,
   } = useWissavoxStore();
 
+  const [showLanding, setShowLanding] = useState(!state.settings.hasOnboarded);
   const [activeTab, setActiveTab] = useState<NavTab>('journey');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showNewTopicModal, setShowNewTopicModal] = useState(false);
 
-  // Active focused lesson launched from Journey
   const [activeLesson, setActiveLesson] = useState<ActiveLessonLaunch | null>(
     null
   );
@@ -68,6 +72,14 @@ export function App() {
     });
   }, [state.studyPlan.examName]);
 
+  const handleQuizFromMaterial = useCallback((mat: StudyMaterial) => {
+    setActiveLesson({
+      topic: mat.title,
+      title: `Quiz: ${mat.title}`,
+      mode: 'practice',
+    });
+  }, []);
+
   const handleCompleteLessonNode = useCallback(
     (dayId: string, taskId: string) => {
       const day = state.studyPlan.days.find((d) => d.id === dayId);
@@ -89,7 +101,31 @@ export function App() {
     setTutorPromptIntent(undefined);
   }, []);
 
-  // First-time guided 1-screen onboarding OR "New Topic / PDF" wizard
+  // 1. Dedicated 3D Animated Landing / Title Page
+  if (showLanding) {
+    return (
+      <LandingView
+        darkMode={state.settings.darkMode}
+        attitude={state.settings.tutorAttitude}
+        hasExistingCourse={state.settings.hasOnboarded || state.savedCourses.length > 0}
+        activeExamName={state.studyPlan.examName}
+        onToggleDarkMode={() =>
+          updateSettings({ darkMode: !state.settings.darkMode })
+        }
+        onStartNew={() => {
+          setShowLanding(false);
+          setShowNewTopicModal(true);
+        }}
+        onContinueCourse={() => {
+          updateSettings({ hasOnboarded: true });
+          setShowLanding(false);
+          setActiveTab('journey');
+        }}
+      />
+    );
+  }
+
+  // 2. Onboarding / New Topic / Upload PDF & Photo Modal
   if (!state.settings.hasOnboarded || showNewTopicModal) {
     return (
       <OnboardingView
@@ -110,6 +146,7 @@ export function App() {
     );
   }
 
+  // 3. Main 3-Tab Workspace
   return (
     <>
       <Layout
@@ -148,6 +185,7 @@ export function App() {
         ) : activeTab === 'journey' ? (
           <JourneyView
             studyPlan={state.studyPlan}
+            savedCourses={state.savedCourses}
             settings={state.settings}
             planProgress={derived.planProgress}
             weakAreas={derived.sortedWeakAreas}
@@ -156,6 +194,10 @@ export function App() {
             onStartLesson={handleStartLesson}
             onStartBossExam={handleStartBossExam}
             onOpenNewTopic={() => setShowNewTopicModal(true)}
+            onSwitchCourse={switchCourse}
+            onDeleteCourse={deleteCourse}
+            onDeleteMaterial={deleteMaterial}
+            onQuizFromMaterial={handleQuizFromMaterial}
             onUpdateSettings={updateSettings}
             onAskVoxa={handleAskTutor}
             onGoToReview={() => setActiveTab('review')}

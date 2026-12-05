@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BookOpen,
   Check,
+  ChevronDown,
   FileText,
   Layers,
   Play,
   Plus,
   Sparkles,
   Star,
+  Trash2,
   Trophy,
 } from 'lucide-react';
 import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
@@ -23,6 +25,7 @@ import { VoxaMascot } from './VoxaMascot';
 
 interface JourneyViewProps {
   studyPlan: StudyPlan;
+  savedCourses: StudyPlan[];
   settings: AppSettings;
   planProgress: number;
   weakAreas: WeakArea[];
@@ -31,24 +34,86 @@ interface JourneyViewProps {
   onStartLesson: (dayId: string, task: StudyTask) => void;
   onStartBossExam: () => void;
   onOpenNewTopic: () => void;
+  onSwitchCourse: (courseId: string) => void;
+  onDeleteCourse: (courseId: string) => void;
+  onDeleteMaterial: (materialId: string) => void;
+  onQuizFromMaterial: (material: StudyMaterial) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onAskVoxa: (prompt: string) => void;
   onGoToReview: () => void;
 }
 
-const UNIT_COLORS = [
-  'from-indigo-600 to-violet-600 border-indigo-800',
-  'from-emerald-500 to-teal-600 border-emerald-700',
-  'from-amber-500 to-orange-500 border-orange-700',
-  'from-fuchsia-600 to-pink-600 border-pink-800',
-  'from-sky-500 to-blue-600 border-blue-800',
+interface BiomeTheme {
+  name: string;
+  badgeEmoji: string;
+  banner: string;
+  mapBgLight: string;
+  mapBgDark: string;
+  trailStroke: string;
+  activeNode: string;
+  scenery: [string, string, string];
+}
+
+const BIOME_THEMES: BiomeTheme[] = [
+  {
+    name: 'Nebula Observatory',
+    badgeEmoji: '🌌',
+    banner: 'from-indigo-600 via-violet-600 to-purple-600 border-indigo-900',
+    mapBgLight: 'bg-gradient-to-b from-indigo-50/90 via-violet-50/50 to-white border-indigo-200/80',
+    mapBgDark: 'bg-gradient-to-b from-indigo-950/60 via-slate-900 to-slate-900 border-indigo-800/50',
+    trailStroke: '#818CF8',
+    activeNode: 'bg-indigo-600 border-indigo-800 ring-indigo-500/25',
+    scenery: ['✨', '🪐', '☄️'],
+  },
+  {
+    name: 'Emerald Canopy',
+    badgeEmoji: '🌿',
+    banner: 'from-emerald-500 via-teal-500 to-green-600 border-emerald-800',
+    mapBgLight: 'bg-gradient-to-b from-emerald-50/90 via-teal-50/50 to-white border-emerald-200/80',
+    mapBgDark: 'bg-gradient-to-b from-emerald-950/50 via-slate-900 to-slate-900 border-emerald-800/50',
+    trailStroke: '#34D399',
+    activeNode: 'bg-emerald-600 border-emerald-800 ring-emerald-500/25',
+    scenery: ['🍃', '🌲', '🦋'],
+  },
+  {
+    name: 'Amber Canyon',
+    badgeEmoji: '🌅',
+    banner: 'from-amber-500 via-orange-500 to-rose-500 border-orange-800',
+    mapBgLight: 'bg-gradient-to-b from-amber-50/90 via-orange-50/50 to-white border-amber-200/80',
+    mapBgDark: 'bg-gradient-to-b from-amber-950/50 via-slate-900 to-slate-900 border-amber-800/50',
+    trailStroke: '#FBBF24',
+    activeNode: 'bg-orange-500 border-orange-800 ring-orange-500/25',
+    scenery: ['☀️', '🏜️', '🦅'],
+  },
+  {
+    name: 'Abyssal Reef',
+    badgeEmoji: '🌊',
+    banner: 'from-sky-500 via-cyan-500 to-blue-600 border-blue-800',
+    mapBgLight: 'bg-gradient-to-b from-sky-50/90 via-cyan-50/50 to-white border-sky-200/80',
+    mapBgDark: 'bg-gradient-to-b from-sky-950/50 via-slate-900 to-slate-900 border-sky-800/50',
+    trailStroke: '#38BDF8',
+    activeNode: 'bg-sky-600 border-sky-800 ring-sky-500/25',
+    scenery: ['🫧', '🐚', '🐋'],
+  },
+  {
+    name: 'Summit Citadel',
+    badgeEmoji: '👑',
+    banner: 'from-fuchsia-600 via-pink-600 to-rose-600 border-pink-900',
+    mapBgLight: 'bg-gradient-to-b from-fuchsia-50/90 via-pink-50/50 to-white border-fuchsia-200/80',
+    mapBgDark: 'bg-gradient-to-b from-fuchsia-950/50 via-slate-900 to-slate-900 border-fuchsia-800/50',
+    trailStroke: '#E879F9',
+    activeNode: 'bg-fuchsia-600 border-fuchsia-800 ring-fuchsia-500/25',
+    scenery: ['🏔️', '💎', '🚩'],
+  },
 ];
 
-// Gentle S-curve horizontal offsets for the winding path nodes
-const NODE_OFFSETS = [0, -52, -72, -32, 36, 68, 32, -28];
+// Normalized X positions (%) for winding S-curve inside each Biome Map
+const X_PCT_PATTERN = [50, 28, 72, 34, 66, 50];
+const ROW_HEIGHT = 136;
 
 export const JourneyView: React.FC<JourneyViewProps> = ({
   studyPlan,
+  savedCourses,
   settings,
   planProgress,
   weakAreas,
@@ -57,16 +122,22 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   onStartLesson,
   onStartBossExam,
   onOpenNewTopic,
+  onSwitchCourse,
+  onDeleteCourse,
+  onDeleteMaterial,
+  onQuizFromMaterial,
   onUpdateSettings,
   onAskVoxa,
   onGoToReview,
 }) => {
+  const [showCourseDrawer, setShowCourseDrawer] = useState(false);
+  const [showNotesDrawer, setShowNotesDrawer] = useState(false);
+
   const { option: attitudeOpt } = getAttitudeConfig(
     settings.tutorAttitude,
     settings.customAttitude
   );
 
-  // Flatten tasks to find the single unmistakable "Next Up" node
   const flatNodes: Array<{ dayId: string; task: StudyTask }> = [];
   studyPlan.days.forEach((d) =>
     d.tasks.forEach((t) => flatNodes.push({ dayId: d.id, task: t }))
@@ -83,84 +154,168 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
   const getMascotGreeting = () => {
     const firstWeak = weakAreas.find((w) => w.accuracy < 75);
     if (firstWeak) {
-      return `Hey ${settings.studentName}! Tap START to keep rolling, or let's crush your weak spot in ${firstWeak.topic}!`;
+      return `Hey ${settings.studentName}! Tap START on the map, or let's crush your weak spot in ${firstWeak.topic}!`;
     }
     if (planProgress >= 80) {
       return `You're almost at the Trophy Boss Exam! One more push and you've got this!`;
     }
-    return `Ready when you are! Tap the glowing START button on your path—if you miss anything, I'll talk you through it.`;
+    return `Ready when you are! Tap any glowing node on your Biome Map—I'll talk & banter with you on every question!`;
   };
-
-  let runningNodeIdx = 0;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      {/* LEFT / MAIN: Winding Visual Journey Path */}
+      {/* LEFT / MAIN: Biome World Map */}
       <div className="lg:col-span-8 space-y-6">
-        {/* Clean Subject Header + 1-Tap Continue */}
-        <div
-          className={`rounded-3xl border-2 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${cardClass}`}
-        >
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                Active Course
-              </span>
-              <span className="text-xs font-bold text-slate-400">
-                {planProgress}% complete
-              </span>
+        {/* Active Course Switcher & Continue Header */}
+        <div className={`rounded-3xl border-2 p-5 sm:p-6 space-y-4 ${cardClass}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowCourseDrawer((s) => !s)}
+                  className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 flex items-center gap-1 hover:bg-indigo-200 transition-colors"
+                >
+                  <span>My Courses ({savedCourses.length})</span>
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+                <span className="text-xs font-bold text-slate-400">
+                  {planProgress}% complete
+                </span>
+              </div>
+              <h1 className="font-display text-xl sm:text-2xl font-extrabold truncate">
+                {studyPlan.examName}
+              </h1>
+              <div className="w-full max-w-xs h-2.5 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden mt-1.5">
+                <div
+                  className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-500"
+                  style={{ width: `${Math.max(6, planProgress)}%` }}
+                />
+              </div>
             </div>
-            <h1 className="font-display text-xl sm:text-2xl font-extrabold truncate">
-              {studyPlan.examName}
-            </h1>
-            <div className="w-full max-w-xs h-2.5 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden mt-1.5">
-              <div
-                className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-500"
-                style={{ width: `${Math.max(6, planProgress)}%` }}
-              />
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              onClick={onOpenNewTopic}
-              className={`btn-3d px-3.5 py-2.5 rounded-2xl border-2 border-b-4 text-xs font-extrabold flex items-center gap-1.5 ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                  : 'bg-stone-50 border-stone-200 text-slate-700 hover:bg-stone-100'
-              }`}
-            >
-              <Plus className="w-4 h-4" />
-              New Topic / PDF
-            </button>
-
-            {activeNode && (
+            <div className="flex items-center gap-2.5 shrink-0">
               <button
-                onClick={() => onStartLesson(activeNode.dayId, activeNode.task)}
-                className="btn-3d px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-display font-extrabold text-sm border-b-4 border-indigo-800 flex items-center gap-2 shadow-md shadow-indigo-600/20"
+                onClick={onOpenNewTopic}
+                className={`btn-3d px-3.5 py-2.5 rounded-2xl border-2 border-b-4 text-xs font-extrabold flex items-center gap-1.5 ${
+                  darkMode
+                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                    : 'bg-stone-50 border-stone-200 text-slate-700 hover:bg-stone-100'
+                }`}
               >
-                <Play className="w-4 h-4 fill-current" />
-                Continue
+                <Plus className="w-4 h-4" />
+                New Topic / PDF
               </button>
-            )}
+
+              {activeNode && (
+                <button
+                  onClick={() => onStartLesson(activeNode.dayId, activeNode.task)}
+                  className="btn-3d px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-display font-extrabold text-sm border-b-4 border-indigo-800 flex items-center gap-2 shadow-md shadow-indigo-600/20"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Continue
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Expandable Saved Courses Switcher */}
+          {showCourseDrawer && (
+            <div className="pt-3 border-t border-stone-200/70 dark:border-slate-800 space-y-2">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Switch Saved Course / Previous Upload
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {savedCourses.map((course) => {
+                  const isCurrent = course.id === studyPlan.id;
+                  const cTasks = course.days.flatMap((d) => d.tasks);
+                  const cDone = cTasks.filter((t) => t.completed).length;
+                  const cPct = cTasks.length
+                    ? Math.round((cDone / cTasks.length) * 100)
+                    : 0;
+                  return (
+                    <div
+                      key={course.id}
+                      className={`p-3 rounded-2xl border-2 flex items-center justify-between gap-2 transition-all ${
+                        isCurrent
+                          ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-500/15'
+                          : darkMode
+                          ? 'border-slate-800 bg-slate-800/40 hover:border-slate-700'
+                          : 'border-stone-200 bg-stone-50 hover:border-indigo-300'
+                      }`}
+                    >
+                      <button
+                        onClick={() => {
+                          onSwitchCourse(course.id);
+                          setShowCourseDrawer(false);
+                        }}
+                        className="flex-1 text-left min-w-0"
+                      >
+                        <div className="text-xs font-extrabold truncate">
+                          {course.examName}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {cPct}% done • {course.days.length} biome(s)
+                        </div>
+                      </button>
+                      {savedCourses.length > 1 && (
+                        <button
+                          onClick={() => onDeleteCourse(course.id)}
+                          title="Remove course"
+                          className="p-1.5 text-slate-400 hover:text-rose-500 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Winding Units & Nodes */}
-        <div className="space-y-10 pb-6">
+        {/* Themed Biome Map Units with Connected Cubic Bézier SVG Trails */}
+        <div className="space-y-8 pb-6">
           {studyPlan.days.map((day, dayIdx) => {
-            const colorGrad = UNIT_COLORS[dayIdx % UNIT_COLORS.length];
+            const biome = BIOME_THEMES[dayIdx % BIOME_THEMES.length];
+            const nodeCoords = day.tasks.map((task, idx) => ({
+              task,
+              xPct: X_PCT_PATTERN[(idx + dayIdx) % X_PCT_PATTERN.length],
+              yPx: idx * ROW_HEIGHT + 72,
+            }));
+            const mapHeight = Math.max(180, day.tasks.length * ROW_HEIGHT + 36);
+
+            // Build smooth cubic Bézier SVG path in a 400-wide viewBox
+            const svgPath = nodeCoords.reduce((acc, pt, idx) => {
+              const x = (pt.xPct / 100) * 400;
+              const y = pt.yPx;
+              if (idx === 0) return `M ${x} ${y}`;
+              const prev = nodeCoords[idx - 1];
+              const px = (prev.xPct / 100) * 400;
+              const py = prev.yPx;
+              const midY = (py + y) / 2;
+              return `${acc} C ${px} ${midY}, ${x} ${midY}, ${x} ${y}`;
+            }, '');
+
             return (
-              <section key={day.id} className="space-y-6">
-                {/* Unit Banner */}
+              <section
+                key={day.id}
+                className={`rounded-3xl border-2 overflow-hidden shadow-xs ${
+                  darkMode ? biome.mapBgDark : biome.mapBgLight
+                }`}
+              >
+                {/* Biome Unit Header Banner */}
                 <div
-                  className={`rounded-2xl bg-gradient-to-r ${colorGrad} border-b-4 text-white px-5 py-4 flex items-center justify-between shadow-sm`}
+                  className={`bg-gradient-to-r ${biome.banner} border-b-4 text-white px-5 py-4 flex items-center justify-between`}
                 >
                   <div>
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-85">
-                      Unit {day.dayNumber}
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-90 flex items-center gap-1.5">
+                      <span>{biome.badgeEmoji}</span>
+                      <span>
+                        Unit {day.dayNumber} • {biome.name}
+                      </span>
                     </div>
-                    <h2 className="font-display font-extrabold text-lg leading-snug">
+                    <h2 className="font-display font-extrabold text-lg leading-snug mt-0.5">
                       {day.focusTopic}
                     </h2>
                   </div>
@@ -169,67 +324,91 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                   </span>
                 </div>
 
-                {/* S-Curve Winding Nodes */}
-                <div className="flex flex-col items-center space-y-6 py-2">
-                  {day.tasks.map((task) => {
-                    const globalIdx = runningNodeIdx++;
+                {/* Illustrated Biome Map Canvas with SVG Trail */}
+                <div
+                  className="relative w-full overflow-hidden"
+                  style={{ height: `${mapHeight}px` }}
+                >
+                  {/* Floating Biome Scenery Accents */}
+                  <span className="absolute top-6 left-6 text-2xl opacity-35 select-none pointer-events-none">
+                    {biome.scenery[0]}
+                  </span>
+                  <span className="absolute top-1/2 right-7 text-3xl opacity-30 select-none pointer-events-none">
+                    {biome.scenery[1]}
+                  </span>
+                  <span className="absolute bottom-6 left-10 text-2xl opacity-35 select-none pointer-events-none">
+                    {biome.scenery[2]}
+                  </span>
+
+                  {/* Curved SVG Winding Trail */}
+                  {nodeCoords.length > 1 && (
+                    <svg
+                      viewBox={`0 0 400 ${mapHeight}`}
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                    >
+                      <path
+                        d={svgPath}
+                        fill="none"
+                        stroke={biome.trailStroke}
+                        strokeWidth="12"
+                        strokeLinecap="round"
+                        strokeDasharray="1 18"
+                        opacity={darkMode ? 0.35 : 0.45}
+                      />
+                    </svg>
+                  )}
+
+                  {/* Clickable 3D Milestone Nodes */}
+                  {nodeCoords.map(({ task, xPct, yPx }) => {
                     const isCurrent =
                       activeNode?.task.id === task.id && !task.completed;
-                    const offset =
-                      NODE_OFFSETS[globalIdx % NODE_OFFSETS.length];
-
-                    const Icon =
-                      task.completed
-                        ? Check
-                        : task.type === 'flashcards'
-                        ? Layers
-                        : task.type === 'quiz'
-                        ? Star
-                        : BookOpen;
+                    const Icon = task.completed
+                      ? Check
+                      : task.type === 'flashcards'
+                      ? Layers
+                      : task.type === 'quiz'
+                      ? Star
+                      : BookOpen;
 
                     return (
                       <div
                         key={task.id}
-                        style={{ transform: `translateX(${offset}px)` }}
-                        className="relative flex flex-col items-center group"
+                        style={{
+                          left: `${xPct}%`,
+                          top: `${yPx}px`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                        className="absolute flex flex-col items-center z-10"
                       >
-                        {/* Floating START Pill on Active Node */}
                         {isCurrent && (
-                          <div className="animate-bounce-prompt mb-2 px-3.5 py-1 rounded-xl bg-white dark:bg-slate-800 border-2 border-indigo-200 dark:border-indigo-500 text-indigo-600 dark:text-indigo-300 font-display font-extrabold text-xs tracking-wide shadow-md">
+                          <div className="animate-bounce-prompt -mt-8 mb-1.5 px-3 py-0.5 rounded-xl bg-white dark:bg-slate-800 border-2 border-indigo-300 dark:border-indigo-500 text-indigo-600 dark:text-indigo-300 font-display font-extrabold text-[11px] tracking-wide shadow-md">
                             START
                           </div>
                         )}
 
-                        {/* Chunky 3D Circular Milestone Node */}
                         <button
                           onClick={() => onStartLesson(day.id, task)}
-                          className={`btn-3d relative w-20 h-20 rounded-full flex items-center justify-center border-b-[6px] transition-all ${
+                          className={`btn-3d w-18 h-18 rounded-full flex items-center justify-center border-b-[6px] transition-all ${
                             task.completed
-                              ? 'bg-emerald-500 border-emerald-700 text-white shadow-md shadow-emerald-500/20'
+                              ? 'bg-emerald-500 border-emerald-700 text-white shadow-md shadow-emerald-500/25'
                               : isCurrent
-                              ? 'bg-indigo-600 border-indigo-800 text-white ring-8 ring-indigo-500/20 shadow-lg shadow-indigo-600/30'
+                              ? `${biome.activeNode} text-white ring-8 shadow-lg`
                               : darkMode
-                              ? 'bg-slate-800 border-slate-950 text-slate-300 hover:bg-slate-700'
-                              : 'bg-stone-200/90 border-stone-300 text-slate-600 hover:bg-stone-300/80'
+                              ? 'bg-slate-800 border-slate-950 text-slate-200 hover:bg-slate-700'
+                              : 'bg-white border-stone-300 text-slate-600 hover:border-indigo-400 shadow-sm'
                           }`}
                         >
                           <Icon
-                            className={`w-8 h-8 ${
+                            className={`w-7 h-7 ${
                               task.completed ? 'stroke-[3]' : ''
                             }`}
                           />
                         </button>
 
-                        {/* Friendly Label */}
-                        <div className="mt-2.5 text-center max-w-[200px]">
-                          <div className="text-xs font-extrabold leading-snug">
+                        <div className="mt-1.5 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-xs border border-stone-200/70 dark:border-slate-700/70 text-center max-w-[180px] shadow-2xs">
+                          <div className="text-[11px] font-extrabold leading-tight truncate">
                             {task.title}
-                          </div>
-                          <div className="text-[11px] font-semibold text-slate-400 mt-0.5">
-                            {task.durationMinutes} min •{' '}
-                            {task.type === 'flashcards'
-                              ? 'Flashcards'
-                              : 'Interactive Quiz'}
                           </div>
                         </div>
                       </div>
@@ -240,7 +419,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             );
           })}
 
-          {/* Final Boss Exam Trophy Node */}
+          {/* Final Boss Exam Trophy */}
           <div className="flex flex-col items-center pt-2">
             <button
               onClick={onStartBossExam}
@@ -260,7 +439,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
         </div>
       </div>
 
-      {/* RIGHT: Living Voxa Companion Sidebar */}
+      {/* RIGHT: Living Voxa Companion & Saved Notes Drawer */}
       <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
         {/* Voxa Speech Card */}
         <div className={`rounded-3xl border-2 p-5 space-y-4 ${cardClass}`}>
@@ -308,7 +487,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
           </div>
         </div>
 
-        {/* Weak Spots Card (only if present) */}
+        {/* Weak Spots Card */}
         {weakAreas.length > 0 && (
           <div className={`rounded-3xl border-2 p-5 space-y-3 ${cardClass}`}>
             <div className="text-xs font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
@@ -342,7 +521,7 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
           </div>
         )}
 
-        {/* Quick Shortcuts */}
+        {/* Quick Shortcuts + Previous Uploaded Notes Viewer */}
         <div className={`rounded-3xl border-2 p-4 space-y-2 ${cardClass}`}>
           <button
             onClick={onGoToReview}
@@ -354,13 +533,13 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
           >
             <span className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-amber-500" />
-              Spaced-Repetition Flashcards
+              Flashcards &amp; Multiple Choice
             </span>
             <span className="text-slate-400">→</span>
           </button>
 
           <button
-            onClick={onOpenNewTopic}
+            onClick={() => setShowNotesDrawer((s) => !s)}
             className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-between transition-colors ${
               darkMode
                 ? 'hover:bg-slate-800 text-slate-200'
@@ -369,10 +548,69 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
           >
             <span className="flex items-center gap-2">
               <FileText className="w-4 h-4 text-indigo-500" />
-              Uploaded Notes ({materials.length})
+              Previous Notes &amp; PDFs ({materials.length})
             </span>
-            <span className="text-slate-400">+ Add</span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform ${
+                showNotesDrawer ? 'rotate-180' : ''
+              }`}
+            />
           </button>
+
+          {showNotesDrawer && (
+            <div className="pt-2 space-y-2 border-t border-stone-200/70 dark:border-slate-800">
+              {materials.map((mat) => (
+                <div
+                  key={mat.id}
+                  className={`p-3 rounded-xl border text-xs space-y-2 ${
+                    darkMode
+                      ? 'bg-slate-800/60 border-slate-700'
+                      : 'bg-stone-50 border-stone-200'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold truncate">{mat.title}</div>
+                      <div className="text-[10px] text-slate-400">
+                        {mat.fileType.toUpperCase()} • {mat.wordCount} words
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => onDeleteMaterial(mat.id)}
+                      className="text-slate-400 hover:text-rose-500 p-1"
+                      title="Delete note"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => onQuizFromMaterial(mat)}
+                      className="flex-1 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700"
+                    >
+                      Quiz Note
+                    </button>
+                    <button
+                      onClick={() =>
+                        onAskVoxa(
+                          `Let's review my previous note "${mat.title}". Give me the top 3 exam takeaways!`
+                        )
+                      }
+                      className="flex-1 py-1.5 rounded-lg bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[11px] font-bold hover:bg-violet-500/25"
+                    >
+                      Ask Voxa
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <button
+                onClick={onOpenNewTopic}
+                className="w-full py-2 rounded-xl border border-dashed border-indigo-400 text-indigo-600 dark:text-indigo-400 text-xs font-bold hover:bg-indigo-50/50"
+              >
+                + Upload Another PDF / Photo
+              </button>
+            </div>
+          )}
         </div>
       </aside>
     </div>

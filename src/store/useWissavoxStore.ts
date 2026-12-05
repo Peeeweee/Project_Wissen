@@ -24,6 +24,7 @@ const STORAGE_KEY = 'wissavox_state_v1';
 interface PersistedState {
   settings: AppSettings;
   studyPlan: StudyPlan;
+  savedCourses: StudyPlan[];
   questions: QuizQuestion[];
   attempts: QuizAttempt[];
   flashcards: Flashcard[];
@@ -43,6 +44,7 @@ function loadInitialState(): PersistedState {
   const fallback: PersistedState = {
     settings: DEFAULT_SETTINGS,
     studyPlan: STARTER_STUDY_PLAN,
+    savedCourses: [STARTER_STUDY_PLAN],
     questions: STARTER_QUESTIONS,
     attempts: STARTER_ATTEMPTS,
     flashcards: STARTER_FLASHCARDS,
@@ -73,9 +75,16 @@ function loadInitialState(): PersistedState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    const mergedPlan = parsed.studyPlan || fallback.studyPlan;
+    const mergedCourses =
+      Array.isArray(parsed.savedCourses) && parsed.savedCourses.length > 0
+        ? parsed.savedCourses
+        : [mergedPlan];
     return {
       ...fallback,
       ...parsed,
+      studyPlan: mergedPlan,
+      savedCourses: mergedCourses,
       settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
     };
   } catch {
@@ -159,12 +168,47 @@ export function useWissavoxStore() {
   }, []);
 
   const setStudyPlan = useCallback((plan: StudyPlan) => {
-    setState((prev) => ({
-      ...prev,
-      studyPlan: plan,
-      settings: { ...prev.settings, activeExam: plan.examName },
-      xp: prev.xp + 25,
-    }));
+    setState((prev) => {
+      const others = prev.savedCourses.filter(
+        (c) =>
+          c.id !== plan.id &&
+          c.examName.toLowerCase() !== plan.examName.toLowerCase()
+      );
+      return {
+        ...prev,
+        studyPlan: plan,
+        savedCourses: [plan, ...others].slice(0, 15),
+        settings: { ...prev.settings, activeExam: plan.examName },
+        xp: prev.xp + 25,
+      };
+    });
+  }, []);
+
+  const switchCourse = useCallback((courseId: string) => {
+    setState((prev) => {
+      const target = prev.savedCourses.find((c) => c.id === courseId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        studyPlan: target,
+        settings: { ...prev.settings, activeExam: target.examName },
+      };
+    });
+  }, []);
+
+  const deleteCourse = useCallback((courseId: string) => {
+    setState((prev) => {
+      const remaining = prev.savedCourses.filter((c) => c.id !== courseId);
+      if (remaining.length === 0) return prev;
+      const nextActive =
+        prev.studyPlan.id === courseId ? remaining[0] : prev.studyPlan;
+      return {
+        ...prev,
+        savedCourses: remaining,
+        studyPlan: nextActive,
+        settings: { ...prev.settings, activeExam: nextActive.examName },
+      };
+    });
   }, []);
 
   const toggleStudyTask = useCallback((dayId: string, taskId: string) => {
@@ -182,9 +226,13 @@ export function useWissavoxStore() {
           }),
         };
       });
+      const updatedPlan = { ...prev.studyPlan, days };
       return {
         ...prev,
-        studyPlan: { ...prev.studyPlan, days },
+        studyPlan: updatedPlan,
+        savedCourses: prev.savedCourses.map((c) =>
+          c.id === updatedPlan.id ? updatedPlan : c
+        ),
         xp: prev.xp + gained,
       };
     });
@@ -347,6 +395,8 @@ export function useWissavoxStore() {
     derived,
     updateSettings,
     setStudyPlan,
+    switchCourse,
+    deleteCourse,
     toggleStudyTask,
     addQuestions,
     recordQuizAttempt,

@@ -134,6 +134,7 @@ export async function transcribeWithWhisper(params: {
   const form = new FormData();
   form.append('file', params.audioBlob, params.fileName || 'voice.webm');
   form.append('model', 'whisper-large-v3-turbo');
+  form.append('temperature', '0');
   form.append('response_format', 'json');
 
   const res = await fetch(
@@ -156,5 +157,22 @@ export async function transcribeWithWhisper(params: {
     throw new Error(data?.error?.message || `Whisper HTTP ${res.status}`);
   }
 
-  return (data?.text || '').trim();
+  const text = (data?.text || '').trim();
+  // Filter well-known Whisper blank-audio hallucinations
+  const hallucinations = new Set([
+    'thank you.',
+    'thank you',
+    'thanks for watching.',
+    'thanks for watching',
+    'you',
+    'you.',
+    'bye.',
+    'bye',
+    'mbc',
+  ]);
+  if (params.audioBlob.size < 25000 && hallucinations.has(text.toLowerCase())) {
+    return '';
+  }
+
+  return text;
 }

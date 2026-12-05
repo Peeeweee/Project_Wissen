@@ -52,6 +52,7 @@ export async function startVadRecording(options: {
   let stopped = false;
   let heardSpeech = false;
   let silenceStart = 0;
+  let peakRms = 0;
 
   const silenceLimit = options.silenceDurationMs ?? 1250;
   let dynamicThreshold = options.speechThreshold ?? 0.032;
@@ -79,7 +80,8 @@ export async function startVadRecording(options: {
     cleanup();
     if (cancelled) return;
     const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-    if (blob.size < 450) {
+    // Prevent sending pure silence to Whisper (which causes Whisper to hallucinate "Thank you.")
+    if (blob.size < 600 || (analyser && peakRms < 0.007)) {
       options.onEmpty?.();
       return;
     }
@@ -110,6 +112,7 @@ export async function startVadRecording(options: {
         sumSq += norm * norm;
       }
       const rms = Math.sqrt(sumSq / timeData.length);
+      if (rms > peakRms) peakRms = rms;
       options.onMicLevel?.(Math.min(1, rms * 5));
 
       const elapsed = performance.now() - startTime;

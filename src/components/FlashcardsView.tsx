@@ -43,8 +43,14 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   onAskVoxaCard,
   onClearInitialIntent,
 }) => {
-  const [subTab, setSubTab] = useState<'review' | 'browse'>('review');
+  const [subTab, setSubTab] = useState<'review' | 'mc' | 'browse'>('review');
   const [flipped, setFlipped] = useState(false);
+
+  // Multiple-Choice Flashcard Quiz state
+  const [mcIdx, setMcIdx] = useState(0);
+  const [mcSelected, setMcSelected] = useState<number | null>(null);
+  const [mcStreak, setMcStreak] = useState(0);
+  const [mcCorrectTotal, setMcCorrectTotal] = useState(0);
   const [showGenerator, setShowGenerator] = useState(false);
   const [showManualAdd, setShowManualAdd] = useState(false);
 
@@ -81,6 +87,31 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
     : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
 
   const activeCard = dueFlashcards[0];
+
+  // Build deterministic 4-option multiple choice choices for the current MC card
+  const mcCard = flashcards.length > 0 ? flashcards[mcIdx % flashcards.length] : undefined;
+  const mcOptions = React.useMemo(() => {
+    if (!mcCard) return [];
+    const fallbackDistractors = [
+      'Occurs exclusively in the extracellular matrix without enzymes.',
+      'Requires direct ATP hydrolysis before any substrate binding.',
+      'Applies only to prokaryotic organisms under anaerobic pressure.',
+    ];
+    const otherBacks = flashcards
+      .filter((c) => c.id !== mcCard.id && c.back !== mcCard.back)
+      .map((c) => c.back);
+    const distractors = [...otherBacks, ...fallbackDistractors].slice(0, 3);
+    const combined = [
+      { text: mcCard.back, isCorrect: true },
+      ...distractors.map((t) => ({ text: t, isCorrect: false })),
+    ];
+    // Deterministic shuffle per card index so options don't jump on re-render
+    return combined.sort(
+      (a, b) =>
+        ((a.text.length * 7 + mcIdx * 13) % 19) -
+        ((b.text.length * 7 + mcIdx * 13) % 19)
+    );
+  }, [mcCard, flashcards, mcIdx]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -316,32 +347,161 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
       )}
 
       {/* Sub-tabs */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           onClick={() => setSubTab('review')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
             subTab === 'review'
               ? 'bg-indigo-600 text-white'
               : darkMode
               ? 'bg-slate-900 text-slate-300 border border-slate-800'
-              : 'bg-white text-slate-600 border border-slate-200'
+              : 'bg-white text-slate-600 border border-stone-200'
           }`}
         >
           Due for Review ({dueFlashcards.length})
         </button>
         <button
+          onClick={() => {
+            setSubTab('mc');
+            setMcSelected(null);
+          }}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+            subTab === 'mc'
+              ? 'bg-indigo-600 text-white'
+              : darkMode
+              ? 'bg-slate-900 text-slate-300 border border-slate-800'
+              : 'bg-white text-slate-600 border border-stone-200'
+          }`}
+        >
+          🎯 Multiple Choice ({flashcards.length})
+        </button>
+        <button
           onClick={() => setSubTab('browse')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
             subTab === 'browse'
               ? 'bg-indigo-600 text-white'
               : darkMode
               ? 'bg-slate-900 text-slate-300 border border-slate-800'
-              : 'bg-white text-slate-600 border border-slate-200'
+              : 'bg-white text-slate-600 border border-stone-200'
           }`}
         >
           All Cards ({flashcards.length})
         </button>
       </div>
+
+      {/* Multiple Choice Flashcards Mode */}
+      {subTab === 'mc' && (
+        <div className="max-w-2xl mx-auto">
+          {!mcCard ? (
+            <div className={`rounded-3xl border p-8 text-center ${cardClass}`}>
+              <p className="text-sm text-slate-500">
+                Add or generate flashcards first to play Multiple Choice mode!
+              </p>
+            </div>
+          ) : (
+            <div className={`rounded-3xl border-2 p-6 sm:p-7 space-y-5 ${cardClass}`}>
+              <div className="flex items-center justify-between text-xs font-extrabold">
+                <span className="px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  {mcCard.topic} • Card {(mcIdx % flashcards.length) + 1}/{flashcards.length}
+                </span>
+                <span className="text-orange-500">
+                  🔥 Streak: {mcStreak} • ✓ {mcCorrectTotal}
+                </span>
+              </div>
+
+              <h2 className="font-display font-bold text-lg sm:text-xl leading-snug">
+                {mcCard.front}
+              </h2>
+
+              <div className="space-y-2.5">
+                {mcOptions.map((opt, idx) => {
+                  const letter = String.fromCharCode(65 + idx);
+                  const answered = mcSelected !== null;
+                  const isPicked = mcSelected === idx;
+                  let style = darkMode
+                    ? 'border-slate-800 bg-slate-800/50 hover:border-indigo-500'
+                    : 'border-stone-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/30';
+
+                  if (answered) {
+                    if (opt.isCorrect) {
+                      style =
+                        'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-100';
+                    } else if (isPicked) {
+                      style =
+                        'border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-100';
+                    }
+                  }
+
+                  return (
+                    <button
+                      key={idx}
+                      disabled={answered}
+                      onClick={() => {
+                        setMcSelected(idx);
+                        if (opt.isCorrect) {
+                          setMcStreak((s) => s + 1);
+                          setMcCorrectTotal((c) => c + 1);
+                          onRateFlashcard(mcCard.id, 'good');
+                        } else {
+                          setMcStreak(0);
+                          onRateFlashcard(mcCard.id, 'again');
+                        }
+                      }}
+                      className={`w-full p-4 rounded-2xl border-2 text-left flex items-start gap-3 transition-all ${style}`}
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-stone-100 dark:bg-slate-800 shrink-0 flex items-center justify-center text-xs font-extrabold">
+                        {letter}
+                      </span>
+                      <span className="text-sm font-medium leading-snug pt-0.5">
+                        {opt.text}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {mcSelected !== null && (
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/70 dark:border-slate-800">
+                  {mcCard.mnemonic ? (
+                    <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                      <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
+                      {mcCard.mnemonic}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <div className="flex items-center gap-2">
+                    {onAskVoxaCard && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAskVoxaCard(
+                            `Explain this flashcard simply: "${mcCard.front}" → "${mcCard.back}"`
+                          )
+                        }
+                        className="px-3 py-2 rounded-xl border border-stone-200 dark:border-slate-700 text-xs font-bold flex items-center gap-1"
+                      >
+                        <BrainCircuit className="w-3.5 h-3.5 text-indigo-500" />
+                        Ask Voxa
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMcIdx((i) => i + 1);
+                        setMcSelected(null);
+                      }}
+                      className="btn-3d px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 border-b-3 border-indigo-800 text-white text-xs font-extrabold"
+                    >
+                      Next Card →
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Review Mode */}
       {subTab === 'review' && (
