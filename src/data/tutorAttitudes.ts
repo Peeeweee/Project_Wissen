@@ -8,12 +8,12 @@ export interface VoxaVoiceOption {
 }
 
 export const VOXA_VOICES: VoxaVoiceOption[] = [
-  { id: 'Puck', name: 'Puck', vibe: 'Lively, upbeat & playful', emoji: '⚡' },
-  { id: 'Aoede', name: 'Aoede', vibe: 'Warm, breezy & friendly', emoji: '🌸' },
-  { id: 'Fenrir', name: 'Fenrir', vibe: 'Bold, excitable hype energy', emoji: '🔥' },
-  { id: 'Zephyr', name: 'Zephyr', vibe: 'Bright, cheerful & crisp', emoji: '✨' },
-  { id: 'Kore', name: 'Kore', vibe: 'Confident, clear & focused', emoji: '🎯' },
-  { id: 'Charon', name: 'Charon', vibe: 'Calm, smooth & deep', emoji: '🎙️' },
+  { id: 'Puck', name: 'Andrew (Puck)', vibe: 'Lively, upbeat & natural male', emoji: '⚡' },
+  { id: 'Aoede', name: 'Ava (Aoede)', vibe: 'Warm, bubbly & expressive female', emoji: '🌸' },
+  { id: 'Fenrir', name: 'Guy (Fenrir)', vibe: 'Bold, charismatic hype coach', emoji: '🔥' },
+  { id: 'Zephyr', name: 'Emma (Zephyr)', vibe: 'Bright, cheerful young female', emoji: '✨' },
+  { id: 'Kore', name: 'Sonia (UK)', vibe: 'Crisp, witty British coach', emoji: '🎯' },
+  { id: 'Charon', name: 'Brian (Chill)', vibe: 'Smooth, relaxed study buddy', emoji: '🎙️' },
 ];
 
 export interface TutorAttitudeOption {

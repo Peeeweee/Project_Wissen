@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
+    "msedge-tts": "^2.1.1",
     "pdfjs-dist": "^5.2.133",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

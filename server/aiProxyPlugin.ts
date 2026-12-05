@@ -5,10 +5,8 @@ import {
   runAiChat,
   type ChatPayload,
 } from '../api/_lib/aiEngine';
-import {
-  synthesizeNeuralSpeech,
-  transcribeWithWhisper,
-} from '../api/_lib/voiceEngine';
+import { transcribeWithWhisper } from '../api/_lib/voiceEngine';
+import { synthesizeBestNeuralSpeech } from '../api/_lib/ttsNodeEngine';
 
 async function readBuffer(req: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -64,16 +62,21 @@ export function aiProxyPlugin(): Plugin {
               text?: string;
               voice?: string;
               styleDirection?: string;
+              rate?: number;
+              pitch?: number;
             };
-            const wav = await synthesizeNeuralSpeech({
+            const result = await synthesizeBestNeuralSpeech({
               text: body.text || '',
               voice: body.voice,
               styleDirection: body.styleDirection,
+              rate: body.rate,
+              pitch: body.pitch,
               env,
             });
             res.statusCode = 200;
-            res.setHeader('Content-Type', 'audio/wav');
-            res.end(Buffer.from(wav));
+            res.setHeader('Content-Type', result.contentType);
+            res.setHeader('X-Voice-Engine', result.engine);
+            res.end(result.buffer);
           } catch (err) {
             res.statusCode = 500;
             res.setHeader('Content-Type', 'application/json');

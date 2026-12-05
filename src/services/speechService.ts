@@ -126,6 +126,8 @@ export async function speakAsVoxa(
         text: clean,
         voice,
         styleDirection,
+        rate: options?.rate,
+        pitch: options?.pitch,
       }),
       signal: controller.signal,
     });

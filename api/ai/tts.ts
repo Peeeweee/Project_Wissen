@@ -1,58 +1,68 @@
-import { synthesizeNeuralSpeech } from '../_lib/voiceEngine.js';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { synthesizeBestNeuralSpeech } from '../_lib/ttsNodeEngine.js';
 
-export const config = {
-  runtime: 'edge',
-};
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  // Vercel Node runtime may pre-parse req.body
+  const preParsed = (req as unknown as { body?: unknown }).body;
+  if (preParsed && typeof preParsed === 'object') {
+    return preParsed as Record<string, unknown>;
+  }
+  if (typeof preParsed === 'string') {
+    return JSON.parse(preParsed) as Record<string, unknown>;
+  }
 
-export default async function handler(req: Request): Promise<Response> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+}
+
+export default async function handler(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<void> {
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-      status: 405,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    res.statusCode = 405;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ error: 'Method not allowed' }));
+    return;
   }
 
   try {
-    const body = (await req.json()) as {
-      text?: string;
-      voice?: string;
-      styleDirection?: string;
-    };
+    const body = await readJsonBody(req);
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
 
-    if (!body?.text?.trim()) {
-      return new Response(JSON.stringify({ error: 'Text is required' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    if (!text) {
+      res.statusCode = 400;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: 'Text is required' }));
+      return;
     }
 
-    const env =
-      (globalThis as { process?: { env?: Record<string, string | undefined> } })
-        .process?.env || {};
-
-    const wavBytes = await synthesizeNeuralSpeech({
-      text: body.text,
-      voice: body.voice,
-      styleDirection: body.styleDirection,
-      env,
+    const result = await synthesizeBestNeuralSpeech({
+      text,
+      voice: typeof body.voice === 'string' ? body.voice : 'Puck',
+      styleDirection:
+        typeof body.styleDirection === 'string' ? body.styleDirection : undefined,
+      rate: typeof body.rate === 'number' ? body.rate : undefined,
+      pitch: typeof body.pitch === 'number' ? body.pitch : undefined,
+      env: process.env,
     });
 
-    return new Response(wavBytes.buffer as ArrayBuffer, {
-      status: 200,
-      headers: {
-        'Content-Type': 'audio/wav',
-        'Cache-Control': 'no-store',
-      },
-    });
+    res.statusCode = 200;
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Voice-Engine', result.engine);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(result.buffer);
   } catch (err) {
-    return new Response(
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(
       JSON.stringify({
         error: err instanceof Error ? err.message : 'TTS failed',
-      }),
-      {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      }
+      })
     );
   }
 }
