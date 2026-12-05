@@ -11,17 +11,24 @@ import {
   Loader2,
   Play,
   RotateCcw,
+  Send,
   Sparkles,
+  Square,
   Trophy,
+  Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
-import { generateQuizQuestions } from '../services/aiService';
+import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
+import { generateQuizQuestions, teachMissedQuestion } from '../services/aiService';
+import { speakAsVoxa, stopSpeaking } from '../services/speechService';
 import type {
   AppSettings,
   Flashcard,
   QuizAttempt,
   QuizQuestion,
   StudyMaterial,
+  TutorAttitudeId,
 } from '../types';
 
 interface PracticeViewProps {
@@ -33,6 +40,7 @@ interface PracticeViewProps {
   initialTopic?: string;
   initialMaterialId?: string;
   darkMode: boolean;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onAddQuestions: (questions: QuizQuestion[]) => void;
   onRecordAttempt: (
     attempt: QuizAttempt,
@@ -54,6 +62,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   initialTopic,
   initialMaterialId,
   darkMode,
+  onUpdateSettings,
   onAddQuestions,
   onRecordAttempt,
   onAddFlashcards,
@@ -83,6 +92,75 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [timeLimitSeconds, setTimeLimitSeconds] = useState(0);
   const [savedCardIds, setSavedCardIds] = useState<Record<string, boolean>>({});
+
+  // Live Voxa Missed-Answer Teaching Coach state
+  const [coachMessages, setCoachMessages] = useState<Record<string, string>>({});
+  const [coachLoading, setCoachLoading] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [followUpInput, setFollowUpInput] = useState('');
+
+  useEffect(() => {
+    return () => stopSpeaking();
+  }, []);
+
+  const currentAttitude = getAttitudeConfig(
+    settings.tutorAttitude,
+    settings.customAttitude
+  );
+
+  const speakCoaching = (text: string) => {
+    if (!settings.voiceEnabled) return;
+    speakAsVoxa(text, {
+      rate: currentAttitude.option.speechRate,
+      pitch: currentAttitude.option.speechPitch,
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+    });
+  };
+
+  const triggerMissedCoaching = async (
+    q: QuizQuestion,
+    chosenIdx: number,
+    followUp?: string
+  ) => {
+    setCoachLoading(true);
+    try {
+      const res = await teachMissedQuestion({
+        settings,
+        question: q,
+        chosenOptionIndex: chosenIdx,
+        followUpQuestion: followUp,
+        previousCoaching: coachMessages[q.id],
+      });
+      setCoachMessages((prev) => ({ ...prev, [q.id]: res.data }));
+      if (settings.voiceEnabled && (settings.autoSpeakOnMiss ?? true)) {
+        speakCoaching(res.data);
+      }
+    } catch {
+      const fallback = q.explanation;
+      setCoachMessages((prev) => ({ ...prev, [q.id]: fallback }));
+      if (settings.voiceEnabled && (settings.autoSpeakOnMiss ?? true)) {
+        speakCoaching(fallback);
+      }
+    } finally {
+      setCoachLoading(false);
+    }
+  };
+
+  const handleSelectAnswer = (q: QuizQuestion, idx: number) => {
+    setAnswers((prev) => ({ ...prev, [currentIdx]: idx }));
+    if (mode === 'practice' && idx !== q.correctIndex) {
+      void triggerMissedCoaching(q, idx);
+    }
+  };
+
+  const handleFollowUpSubmit = (e: React.FormEvent, q: QuizQuestion, chosenIdx: number) => {
+    e.preventDefault();
+    const text = followUpInput.trim();
+    if (!text || coachLoading) return;
+    setFollowUpInput('');
+    void triggerMissedCoaching(q, chosenIdx, text);
+  };
 
   useEffect(() => {
     if (initialTopic) {
@@ -125,6 +203,10 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
 
   const startSession = (questions: QuizQuestion[], sessionMode: 'practice' | 'mock') => {
+    stopSpeaking();
+    setIsSpeaking(false);
+    setCoachMessages({});
+    setFollowUpInput('');
     setSessionQuestions(questions);
     setMode(sessionMode);
     setCurrentIdx(0);
@@ -494,7 +576,62 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            {mode === 'practice' && (
+              <>
+                <select
+                  aria-label="Voxa Tutor Attitude"
+                  value={settings.tutorAttitude || 'encouraging'}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      tutorAttitude: e.target.value as TutorAttitudeId,
+                    })
+                  }
+                  className={`text-xs font-semibold px-2.5 py-1 rounded-lg border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                    darkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-200'
+                      : 'bg-slate-50 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  {TUTOR_ATTITUDES.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.emoji} {a.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !(settings.autoSpeakOnMiss ?? true);
+                    if (!next) {
+                      stopSpeaking();
+                      setIsSpeaking(false);
+                    }
+                    onUpdateSettings({
+                      autoSpeakOnMiss: next,
+                      ...(next ? { voiceEnabled: true } : {}),
+                    });
+                  }}
+                  title={
+                    settings.autoSpeakOnMiss ?? true
+                      ? 'Auto-speak on missed answer: ON'
+                      : 'Auto-speak on missed answer: OFF'
+                  }
+                  className={`p-1.5 rounded-lg border transition-colors ${
+                    settings.autoSpeakOnMiss ?? true
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-600 dark:border-indigo-500/40 dark:bg-indigo-500/20 dark:text-indigo-300'
+                      : 'border-slate-200 text-slate-400 dark:border-slate-700'
+                  }`}
+                >
+                  {settings.autoSpeakOnMiss ?? true ? (
+                    <Volume2 className="w-4 h-4" />
+                  ) : (
+                    <VolumeX className="w-4 h-4" />
+                  )}
+                </button>
+              </>
+            )}
+
             <span
               className={`text-xs font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 ${
                 mode === 'mock' && remaining < 60
@@ -595,9 +732,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                 <button
                   key={idx}
                   disabled={isPracticeRevealed}
-                  onClick={() =>
-                    setAnswers((prev) => ({ ...prev, [currentIdx]: idx }))
-                  }
+                  onClick={() => handleSelectAnswer(q, idx)}
                   className={`w-full p-4 rounded-xl border text-left flex items-start gap-3.5 transition-all ${optStyle}`}
                 >
                   <span
@@ -646,19 +781,118 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
             </div>
           )}
 
-          {/* Instant Explanation in Practice Mode */}
+          {/* Instant Coaching / Explanation in Practice Mode */}
           {isPracticeRevealed && (
             <div
-              className={`p-4 rounded-xl border space-y-3 ${
+              className={`p-5 rounded-2xl border space-y-3.5 ${
                 selectedOption === q.correctIndex
                   ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
-                  : 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800'
+                  : 'bg-gradient-to-br from-indigo-50/90 via-violet-50/70 to-fuchsia-50/50 dark:from-indigo-950/50 dark:via-violet-950/40 dark:to-slate-900 border-indigo-200 dark:border-indigo-700/60'
               }`}
             >
-              <div className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                Voxa Step-by-Step Explanation
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-base shadow-xs ${
+                      selectedOption === q.correctIndex
+                        ? 'bg-emerald-500/15'
+                        : 'bg-indigo-600 text-white'
+                    }`}
+                  >
+                    {selectedOption === q.correctIndex
+                      ? '✅'
+                      : currentAttitude.option.emoji}
+                  </div>
+                  <div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-2">
+                      <span>
+                        {selectedOption === q.correctIndex
+                          ? 'Spot On! Voxa Explanation'
+                          : `Voxa is Teaching You • ${currentAttitude.option.label}`}
+                      </span>
+                      {isSpeaking && (
+                        <span className="inline-flex items-center gap-0.5 text-indigo-600 dark:text-indigo-400">
+                          <span className="w-1 h-3 bg-current rounded-full animate-pulse" />
+                          <span className="w-1 h-4 bg-current rounded-full animate-pulse" />
+                          <span className="w-1 h-2.5 bg-current rounded-full animate-pulse" />
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Voice Replay / Stop Control */}
+                {!coachLoading && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isSpeaking) {
+                        stopSpeaking();
+                        setIsSpeaking(false);
+                      } else {
+                        speakCoaching(coachMessages[q.id] || q.explanation);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 hover:border-indigo-400"
+                  >
+                    {isSpeaking ? (
+                      <>
+                        <Square className="w-3 h-3 fill-current text-rose-500" />
+                        Stop Voice
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                        {selectedOption === q.correctIndex ? 'Listen' : 'Replay Voice'}
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
-              <p className="text-sm leading-relaxed">{q.explanation}</p>
+
+              {selectedOption !== q.correctIndex && coachLoading ? (
+                <div className="flex items-center gap-2.5 text-sm font-medium text-indigo-700 dark:text-indigo-300 py-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>
+                    Voxa ({currentAttitude.option.label}) is preparing your spoken explanation...
+                  </span>
+                </div>
+              ) : (
+                <p className="text-sm leading-relaxed font-medium text-slate-800 dark:text-slate-100">
+                  {selectedOption !== q.correctIndex
+                    ? coachMessages[q.id] || q.explanation
+                    : q.explanation}
+                </p>
+              )}
+
+              {/* Inline Quick Follow-up when Missed */}
+              {selectedOption !== q.correctIndex && !coachLoading && (
+                <form
+                  onSubmit={(e) => handleFollowUpSubmit(e, q, selectedOption)}
+                  className="flex items-center gap-2 pt-1"
+                >
+                  <input
+                    type="text"
+                    value={followUpInput}
+                    onChange={(e) => setFollowUpInput(e.target.value)}
+                    placeholder="Still confused? Ask Voxa right here (e.g., 'Give me a simpler analogy')"
+                    className={`flex-1 px-3 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                      darkMode
+                        ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500'
+                        : 'bg-white border-indigo-200 text-slate-900 placeholder-slate-400'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!followUpInput.trim()}
+                    className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Ask
+                  </button>
+                </form>
+              )}
+
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   onClick={() => saveQuestionAsFlashcard(q)}
@@ -669,15 +903,17 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                   {savedCardIds[q.id] ? 'Saved to Flashcards' : 'Turn into Flashcard'}
                 </button>
                 <button
-                  onClick={() =>
+                  onClick={() => {
+                    stopSpeaking();
+                    setIsSpeaking(false);
                     onAskTutor(
                       `I just practiced this question: "${q.question}". The right answer is "${q.options[q.correctIndex]}". Can you explain the underlying concept more deeply with an analogy?`
-                    )
-                  }
+                    );
+                  }}
                   className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5 hover:bg-indigo-700"
                 >
                   <BrainCircuit className="w-3.5 h-3.5" />
-                  Ask Voxa Deeper
+                  Open Full Voxa Chat
                 </button>
               </div>
             </div>
@@ -710,6 +946,8 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
             {currentIdx < sessionQuestions.length - 1 ? (
               <button
                 onClick={() => {
+                  stopSpeaking();
+                  setIsSpeaking(false);
                   setCurrentIdx((i) => i + 1);
                   setShowHint(false);
                 }}
@@ -719,7 +957,11 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
               </button>
             ) : (
               <button
-                onClick={() => finishSession()}
+                onClick={() => {
+                  stopSpeaking();
+                  setIsSpeaking(false);
+                  finishSession();
+                }}
                 className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1.5"
               >
                 Finish & See Score <Trophy className="w-4 h-4" />

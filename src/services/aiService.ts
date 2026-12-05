@@ -1,3 +1,4 @@
+import { getAttitudeConfig } from '../data/tutorAttitudes';
 import type {
   AiProviderId,
   AppSettings,
@@ -484,16 +485,22 @@ export async function askTutor(params: {
   weakTopics: string[];
   materialContext?: string;
 }): Promise<AiCallResult<string>> {
-  const systemInstruction = `You are Voxa, Wissavox's friendly, sharp AI study tutor.
+  const { instruction: attitudeInstruction } = getAttitudeConfig(
+    params.settings.tutorAttitude,
+    params.settings.customAttitude
+  );
+
+  const systemInstruction = `You are Voxa, Wissavox's AI study tutor talking directly to ${params.settings.studentName || 'the student'}.
 Active exam/course: ${params.examName}.
+Personality & Attitude: ${attitudeInstruction}
 ${params.weakTopics.length ? `Student's current weak areas: ${params.weakTopics.join(', ')}.` : ''}
 ${params.materialContext ? `Student's uploaded notes context:\n${params.materialContext.slice(0, 3000)}` : ''}
 
 Guidelines:
+- Stay in character with your selected Personality & Attitude while remaining 100% factually accurate.
 - Give clear, structured, step-by-step explanations.
 - Use short paragraphs, bullet points, and memorable analogies.
-- End with a quick 1-line check-for-understanding question or next-step tip when helpful.
-- Keep tone warm, encouraging, and focused on exam mastery.`;
+- End with a quick 1-line check-for-understanding question or next-step tip when helpful.`;
 
   const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [
     ...params.history
@@ -508,7 +515,56 @@ Guidelines:
     messages,
     {
       systemInstruction,
-      temperature: 0.65,
+      temperature: 0.7,
+    }
+  );
+
+  return { data: text, providerUsed, modelUsed };
+}
+
+export async function teachMissedQuestion(params: {
+  settings: AppSettings;
+  question: QuizQuestion;
+  chosenOptionIndex: number;
+  followUpQuestion?: string;
+  previousCoaching?: string;
+}): Promise<AiCallResult<string>> {
+  const { instruction: attitudeInstruction } = getAttitudeConfig(
+    params.settings.tutorAttitude,
+    params.settings.customAttitude
+  );
+
+  const chosenText = params.question.options[params.chosenOptionIndex] || 'an incorrect option';
+  const correctText = params.question.options[params.question.correctIndex];
+
+  const systemInstruction = `You are Voxa, an interactive spoken AI tutor teaching ${params.settings.studentName || 'a student'} right after they missed an exam question.
+Personality & Attitude: ${attitudeInstruction}
+
+Guidelines:
+- Speak naturally like you are talking directly to them out loud (avoid heavy markdown symbols, tables, or long bullet lists so it sounds great when read aloud!).
+- Keep it tight and punchy: 3 to 5 short spoken sentences max.
+- Explain clearly: (1) why "${chosenText}" is a common trap, (2) why "${correctText}" is right, and (3) a quick memory trick to lock it in.`;
+
+  const userPrompt = params.followUpQuestion
+    ? `We are reviewing this question: "${params.question.question}".
+Correct answer: "${correctText}".
+Your previous explanation: "${params.previousCoaching || params.question.explanation}".
+The student asks: "${params.followUpQuestion}"
+Answer their follow-up in 2 to 4 natural spoken sentences in your chosen attitude.`
+    : `Question: "${params.question.question}"
+Topic: ${params.question.topic}
+Student picked: "${chosenText}" (incorrect)
+Correct answer: "${correctText}"
+Reference fact: ${params.question.explanation}
+
+Talk directly to the student and teach them why they missed it and how to remember the right answer!`;
+
+  const { text, providerUsed, modelUsed } = await callAiRaw(
+    params.settings,
+    [{ role: 'user', content: userPrompt }],
+    {
+      systemInstruction,
+      temperature: 0.72,
     }
   );
 

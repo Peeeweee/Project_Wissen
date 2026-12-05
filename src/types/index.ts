@@ -120,6 +120,15 @@ export interface AiModelOption {
   badge?: string;
 }
 
+export type TutorAttitudeId =
+  | 'encouraging'
+  | 'strict'
+  | 'buddy'
+  | 'playful'
+  | 'socratic'
+  | 'hype'
+  | 'custom';
+
 export interface AppSettings {
   aiProvider: AiProviderId;
   aiModel: string;
@@ -130,6 +139,9 @@ export interface AppSettings {
   geminiModel: string;
   darkMode: boolean;
   voiceEnabled: boolean;
+  autoSpeakOnMiss: boolean;
+  tutorAttitude: TutorAttitudeId;
+  customAttitude: string;
   studentName: string;
   activeExam: string;
 }

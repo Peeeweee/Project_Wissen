@@ -11,8 +11,16 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
+import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
 import { askTutor } from '../services/aiService';
-import type { AppSettings, ChatMessage, StudyMaterial, WeakArea } from '../types';
+import { speakAsVoxa, stopSpeaking } from '../services/speechService';
+import type {
+  AppSettings,
+  ChatMessage,
+  StudyMaterial,
+  TutorAttitudeId,
+  WeakArea,
+} from '../types';
 
 interface TutorViewProps {
   messages: ChatMessage[];
@@ -24,6 +32,7 @@ interface TutorViewProps {
   initialPrompt?: string;
   initialMaterialId?: string;
   darkMode: boolean;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onAppendMessages: (msgs: ChatMessage[]) => void;
   onClearChat: () => void;
   onClearInitialIntent: () => void;
@@ -57,6 +66,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
   initialPrompt,
   initialMaterialId,
   darkMode,
+  onUpdateSettings,
   onAppendMessages,
   onClearChat,
   onClearInitialIntent,
@@ -95,21 +105,24 @@ export const TutorView: React.FC<TutorViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPrompt, initialMaterialId]);
 
-  const speakText = (id: string, text: string) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
+  const currentAttitude = getAttitudeConfig(
+    settings.tutorAttitude,
+    settings.customAttitude
+  );
 
+  const speakText = (id: string, text: string) => {
     if (speakingId === id) {
+      stopSpeaking();
       setSpeakingId(null);
       return;
     }
 
-    const utterance = new SpeechSynthesisUtterance(stripMarkdownForSpeech(text));
-    utterance.rate = 1.03;
-    utterance.onend = () => setSpeakingId(null);
-    utterance.onerror = () => setSpeakingId(null);
-    setSpeakingId(id);
-    window.speechSynthesis.speak(utterance);
+    speakAsVoxa(text, {
+      rate: currentAttitude.option.speechRate,
+      pitch: currentAttitude.option.speechPitch,
+      onStart: () => setSpeakingId(id),
+      onEnd: () => setSpeakingId(null),
+    });
   };
 
   const toggleVoiceInput = () => {
@@ -287,6 +300,27 @@ export const TutorView: React.FC<TutorViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Voxa Tutor Attitude"
+            value={settings.tutorAttitude || 'encouraging'}
+            onChange={(e) =>
+              onUpdateSettings({
+                tutorAttitude: e.target.value as TutorAttitudeId,
+              })
+            }
+            className={`px-3 py-2 rounded-xl border text-xs font-semibold ${
+              darkMode
+                ? 'bg-slate-900 border-slate-700 text-slate-200'
+                : 'bg-white border-slate-200 text-slate-700'
+            }`}
+          >
+            {TUTOR_ATTITUDES.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.emoji} {a.label}
+              </option>
+            ))}
+          </select>
+
           {materials.length > 0 && (
             <select
               value={selectedMaterialId}
@@ -326,6 +360,24 @@ export const TutorView: React.FC<TutorViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Optional Custom Attitude Inline Bar */}
+      {settings.tutorAttitude === 'custom' && (
+        <div
+          className={`rounded-xl border px-3.5 py-2.5 flex items-center gap-2.5 shrink-0 ${cardClass}`}
+        >
+          <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+            ✨ Custom Vibe:
+          </span>
+          <input
+            type="text"
+            value={settings.customAttitude || ''}
+            onChange={(e) => onUpdateSettings({ customAttitude: e.target.value })}
+            placeholder="e.g., Speak in friendly Taglish like a supportive kuya/ate reviewing for boards..."
+            className="flex-1 bg-transparent text-xs focus:outline-none"
+          />
+        </div>
+      )}
 
       {/* Chat Transcript */}
       <div

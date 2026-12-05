@@ -17,8 +17,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ADMIN_PROVIDERS, AI_MODEL_CATALOG } from '../data/aiModels';
+import { TUTOR_ATTITUDES } from '../data/tutorAttitudes';
 import { fetchServerAiStatus, testAiConnection } from '../services/aiService';
-import type { AiProviderId, AppSettings } from '../types';
+import type { AiProviderId, AppSettings, TutorAttitudeId } from '../types';
 
 interface SettingsModalProps {
   open: boolean;
@@ -42,6 +43,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     settings.aiModel || 'auto'
   );
   const [studentName, setStudentName] = useState(settings.studentName);
+  const [tutorAttitude, setTutorAttitude] = useState<TutorAttitudeId>(
+    settings.tutorAttitude || 'encouraging'
+  );
+  const [customAttitude, setCustomAttitude] = useState(
+    settings.customAttitude || ''
+  );
   const [ollamaUrl, setOllamaUrl] = useState(
     settings.ollamaUrl || 'http://localhost:11434'
   );
@@ -68,6 +75,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setSelectedProvider(settings.aiProvider || 'auto');
     setSelectedModel(settings.aiModel || 'auto');
     setStudentName(settings.studentName);
+    setTutorAttitude(settings.tutorAttitude || 'encouraging');
+    setCustomAttitude(settings.customAttitude || '');
     setTestResult(null);
     void fetchServerAiStatus().then((st) => {
       if (st.serverProviders) setServerProviders(st.serverProviders);
@@ -83,6 +92,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     aiProvider: selectedProvider,
     aiModel: selectedModel,
     studentName: studentName.trim() || 'Scholar',
+    tutorAttitude,
+    customAttitude: customAttitude.trim(),
     ollamaUrl: ollamaUrl.trim() || 'http://localhost:11434',
     adminKeys,
     geminiApiKey: adminKeys.gemini || '',
@@ -252,6 +263,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <hr className="border-slate-200 dark:border-slate-800" />
 
+          {/* Voxa Tutor Attitude Picker */}
+          <div className="space-y-2.5">
+            <label className="text-sm font-semibold block">
+              Voxa Tutor Attitude & Personality
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {TUTOR_ATTITUDES.map((att) => {
+                const active = tutorAttitude === att.id;
+                return (
+                  <button
+                    key={att.id}
+                    type="button"
+                    onClick={() => setTutorAttitude(att.id)}
+                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                      active
+                        ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-500/15 ring-1 ring-indigo-600'
+                        : settings.darkMode
+                        ? 'border-slate-800 bg-slate-800/40 hover:border-slate-700'
+                        : 'border-slate-200 bg-white hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="text-xs font-bold flex items-center gap-1.5">
+                      <span>{att.emoji}</span>
+                      <span>{att.label}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                      {att.shortDesc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+            {tutorAttitude === 'custom' && (
+              <input
+                type="text"
+                value={customAttitude}
+                onChange={(e) => setCustomAttitude(e.target.value)}
+                placeholder="Describe Voxa's vibe (e.g., Speak in Taglish like a chill senior med student, or talk like an anime sensei)"
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputClass}`}
+              />
+            )}
+          </div>
+
+          <hr className="border-slate-200 dark:border-slate-800" />
+
           {/* Student Profile & Voice */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
             <div>
@@ -265,33 +321,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-between pt-4 sm:pt-5">
-              <div className="flex items-center gap-2.5">
-                <Volume2 className="w-4 h-4 text-indigo-500" />
-                <div>
-                  <div className="text-xs font-semibold">Voice Audio Tutor</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Spoken explanations & recaps
+            <div className="space-y-3 pt-2 sm:pt-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <Volume2 className="w-4 h-4 text-indigo-500" />
+                  <div>
+                    <div className="text-xs font-semibold">Auto-Speak on Missed Answer</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Voxa talks & teaches automatically when you miss a quiz question
+                    </div>
                   </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({ voiceEnabled: !settings.voiceEnabled })
-                }
-                className={`w-11 h-6 rounded-full transition-colors relative ${
-                  settings.voiceEnabled
-                    ? 'bg-indigo-600'
-                    : 'bg-slate-300 dark:bg-slate-700'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                    settings.voiceEnabled ? 'left-5.5' : 'left-0.5'
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      autoSpeakOnMiss: !(settings.autoSpeakOnMiss ?? true),
+                    })
+                  }
+                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${
+                    settings.autoSpeakOnMiss ?? true
+                      ? 'bg-indigo-600'
+                      : 'bg-slate-300 dark:bg-slate-700'
                   }`}
-                />
-              </button>
+                >
+                  <span
+                    className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      settings.autoSpeakOnMiss ?? true ? 'left-5.5' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
           </div>
 

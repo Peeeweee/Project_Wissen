@@ -156,6 +156,7 @@ export function App() {
             initialTopic={practiceTopicIntent}
             initialMaterialId={practiceMaterialIntent}
             darkMode={state.settings.darkMode}
+            onUpdateSettings={updateSettings}
             onAddQuestions={addQuestions}
             onRecordAttempt={recordQuizAttempt}
             onAddFlashcards={addFlashcards}
@@ -191,6 +192,7 @@ export function App() {
             initialPrompt={tutorPromptIntent}
             initialMaterialId={tutorMaterialIntent}
             darkMode={state.settings.darkMode}
+            onUpdateSettings={updateSettings}
             onAppendMessages={appendChatMessages}
             onClearChat={clearChat}
             onClearInitialIntent={clearTutorIntent}

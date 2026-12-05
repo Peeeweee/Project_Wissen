@@ -24,6 +24,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   geminiModel: 'gemini-3-flash-preview',
   darkMode: false,
   voiceEnabled: true,
+  autoSpeakOnMiss: true,
+  tutorAttitude: 'encouraging',
+  customAttitude: '',
   studentName: 'Scholar',
   activeExam: 'General Biology & Human Physiology',
 };
