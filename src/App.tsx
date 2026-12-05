@@ -130,8 +130,10 @@ export function App() {
     return (
       <OnboardingView
         settings={state.settings}
+        savedCourses={state.savedCourses}
         canCancel={state.settings.hasOnboarded}
         onCancel={() => setShowNewTopicModal(false)}
+        onSwitchCourse={switchCourse}
         onUpdateSettings={updateSettings}
         onComplete={({ plan, questions, flashcards, material }) => {
           if (material) addMaterial(material);
@@ -155,6 +157,7 @@ export function App() {
           setActiveLesson(null);
           setActiveTab(tab);
         }}
+        onOpenLanding={() => setShowLanding(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         streakDays={state.streakDays}
         xp={state.xp}

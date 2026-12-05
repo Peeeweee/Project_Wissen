@@ -4,9 +4,9 @@ export interface VadRecorderHandle {
 }
 
 /**
- * Lightweight, zero-WASM Web Audio AnalyserNode Voice Activity Detector (VAD).
- * Works across Brave, Chrome, Safari, Firefox, and mobile.
- * Auto-stops after `silenceDurationMs` of quiet once speech has been detected.
+ * Reliable Web Audio + MediaRecorder voice capture.
+ * Creates/resumes AudioContext synchronously BEFORE getUserMedia so Brave/Safari never block it,
+ * and NEVER falsely drops manual Tap-to-Talk recordings when an analyser is suspended.
  */
 export async function startVadRecording(options: {
   autoStopOnSilence: boolean;
@@ -17,24 +17,40 @@ export async function startVadRecording(options: {
   onComplete: (blob: Blob) => void;
   onEmpty?: () => void;
 }): Promise<VadRecorderHandle> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-
+  // Create AudioContext SYNCHRONOUSLY inside the click gesture before any await!
   const Ctx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext })
       .webkitAudioContext;
-  const ctx = Ctx ? new Ctx() : null;
+  let ctx: AudioContext | null = null;
+  try {
+    if (Ctx) {
+      ctx = new Ctx();
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+    }
+  } catch {
+    ctx = null;
+  }
+
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
   let analyser: AnalyserNode | null = null;
   let rafId: number | null = null;
 
   if (ctx) {
-    if (ctx.state === 'suspended') {
-      await ctx.resume().catch(() => {});
+    try {
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+      const source = ctx.createMediaStreamSource(stream);
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+    } catch {
+      analyser = null;
     }
-    const source = ctx.createMediaStreamSource(stream);
-    analyser = ctx.createAnalyser();
-    analyser.fftSize = 512;
-    source.connect(analyser);
   }
 
   const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
@@ -52,10 +68,9 @@ export async function startVadRecording(options: {
   let stopped = false;
   let heardSpeech = false;
   let silenceStart = 0;
-  let peakRms = 0;
 
   const silenceLimit = options.silenceDurationMs ?? 1250;
-  let dynamicThreshold = options.speechThreshold ?? 0.032;
+  let dynamicThreshold = options.speechThreshold ?? 0.03;
   const startTime = performance.now();
   let noiseFloorSum = 0;
   let noiseSamples = 0;
@@ -80,8 +95,7 @@ export async function startVadRecording(options: {
     cleanup();
     if (cancelled) return;
     const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-    // Prevent sending pure silence to Whisper (which causes Whisper to hallucinate "Thank you.")
-    if (blob.size < 600 || (analyser && peakRms < 0.007)) {
+    if (blob.size < 350) {
       options.onEmpty?.();
       return;
     }
@@ -112,17 +126,15 @@ export async function startVadRecording(options: {
         sumSq += norm * norm;
       }
       const rms = Math.sqrt(sumSq / timeData.length);
-      if (rms > peakRms) peakRms = rms;
       options.onMicLevel?.(Math.min(1, rms * 5));
 
       const elapsed = performance.now() - startTime;
-      // Calibrate room/fan background noise during first 350ms so it never stays stuck listening!
       if (elapsed < 350) {
         noiseFloorSum += rms;
         noiseSamples += 1;
         if (noiseSamples > 0) {
           const avgNoise = noiseFloorSum / noiseSamples;
-          dynamicThreshold = Math.max(0.028, avgNoise * 2.1 + 0.012);
+          dynamicThreshold = Math.max(0.026, avgNoise * 2.1 + 0.012);
         }
       } else if (options.autoStopOnSilence) {
         if (rms > dynamicThreshold) {

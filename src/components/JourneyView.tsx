@@ -109,7 +109,7 @@ const BIOME_THEMES: BiomeTheme[] = [
 
 // Normalized X positions (%) for winding S-curve inside each Biome Map
 const X_PCT_PATTERN = [50, 28, 72, 34, 66, 50];
-const ROW_HEIGHT = 136;
+const ROW_HEIGHT = 154;
 
 export const JourneyView: React.FC<JourneyViewProps> = ({
   studyPlan,
@@ -281,9 +281,9 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
             const nodeCoords = day.tasks.map((task, idx) => ({
               task,
               xPct: X_PCT_PATTERN[(idx + dayIdx) % X_PCT_PATTERN.length],
-              yPx: idx * ROW_HEIGHT + 72,
+              yPx: idx * ROW_HEIGHT + 110,
             }));
-            const mapHeight = Math.max(180, day.tasks.length * ROW_HEIGHT + 36);
+            const mapHeight = Math.max(220, day.tasks.length * ROW_HEIGHT + 68);
 
             // Build smooth cubic Bézier SVG path in a 400-wide viewBox
             const svgPath = nodeCoords.reduce((acc, pt, idx) => {
@@ -382,35 +382,41 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
                         className="absolute flex flex-col items-center z-10"
                       >
                         {isCurrent && (
-                          <div className="animate-bounce-prompt -mt-8 mb-1.5 px-3 py-0.5 rounded-xl bg-white dark:bg-slate-800 border-2 border-indigo-300 dark:border-indigo-500 text-indigo-600 dark:text-indigo-300 font-display font-extrabold text-[11px] tracking-wide shadow-md">
+                          <div className="animate-bounce-prompt mb-2 px-3.5 py-1 rounded-xl bg-white dark:bg-slate-800 border-2 border-indigo-400 dark:border-indigo-500 text-indigo-600 dark:text-indigo-300 font-display font-extrabold text-[11px] tracking-wide shadow-md">
                             START
                           </div>
                         )}
 
                         <button
                           onClick={() => onStartLesson(day.id, task)}
-                          className={`btn-3d w-18 h-18 rounded-full flex items-center justify-center border-b-[6px] transition-all ${
+                          className={`btn-3d group relative w-18 h-18 rounded-full flex items-center justify-center border-b-[6px] transition-all duration-200 hover:scale-110 hover:-translate-y-1 cursor-pointer ${
                             task.completed
-                              ? 'bg-emerald-500 border-emerald-700 text-white shadow-md shadow-emerald-500/25'
+                              ? 'bg-emerald-500 border-emerald-700 text-white shadow-md shadow-emerald-500/25 hover:shadow-emerald-500/45'
                               : isCurrent
-                              ? `${biome.activeNode} text-white ring-8 shadow-lg`
+                              ? `${biome.activeNode} text-white ring-8 shadow-lg hover:shadow-xl`
                               : darkMode
-                              ? 'bg-slate-800 border-slate-950 text-slate-200 hover:bg-slate-700'
-                              : 'bg-white border-stone-300 text-slate-600 hover:border-indigo-400 shadow-sm'
+                              ? 'bg-slate-800 border-slate-950 text-slate-200 hover:bg-indigo-600 hover:border-indigo-800 hover:text-white'
+                              : 'bg-white border-stone-300 text-slate-600 hover:bg-indigo-600 hover:border-indigo-800 hover:text-white shadow-sm hover:shadow-lg'
                           }`}
                         >
                           <Icon
-                            className={`w-7 h-7 ${
+                            className={`w-7 h-7 transition-transform duration-200 group-hover:scale-110 ${
                               task.completed ? 'stroke-[3]' : ''
                             }`}
                           />
                         </button>
 
-                        <div className="mt-1.5 px-2.5 py-1 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-xs border border-stone-200/70 dark:border-slate-700/70 text-center max-w-[180px] shadow-2xs">
+                        <button
+                          onClick={() => onStartLesson(day.id, task)}
+                          className="mt-2 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/95 hover:border-indigo-400 backdrop-blur-xs border border-stone-200/90 dark:border-slate-700/80 text-center max-w-[195px] shadow-xs transition-all hover:scale-105 cursor-pointer"
+                        >
                           <div className="text-[11px] font-extrabold leading-tight truncate">
                             {task.title}
                           </div>
-                        </div>
+                          <div className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                            {task.durationMinutes} min • {task.type === 'flashcards' ? 'Cards' : 'Quiz'}
+                          </div>
+                        </button>
                       </div>
                     );
                   })}

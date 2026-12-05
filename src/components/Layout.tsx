@@ -15,6 +15,7 @@ import type { NavTab } from '../types';
 interface LayoutProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
+  onOpenLanding?: () => void;
   onOpenSettings: () => void;
   streakDays: number;
   xp: number;
@@ -37,6 +38,7 @@ const TABS: Array<{
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
   onSelectTab,
+  onOpenLanding,
   onOpenSettings,
   streakDays,
   xp,
@@ -60,9 +62,10 @@ export const Layout: React.FC<LayoutProps> = ({
         }`}
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Brand */}
+          {/* Brand (Click to view 3D Home Landing Page) */}
           <button
-            onClick={() => onSelectTab('journey')}
+            onClick={() => (onOpenLanding ? onOpenLanding() : onSelectTab('journey'))}
+            title="View Wissavox 3D Home"
             className="flex items-center gap-2.5 group"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 border-b-2 border-indigo-800 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
