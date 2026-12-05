@@ -31,6 +31,7 @@ import type {
   TutorAttitudeId,
   WeakArea,
 } from '../types';
+import { BiomeMapCard } from './BiomeMapCard';
 import { VoxaMascot } from './VoxaMascot';
 
 interface JourneyViewProps {
@@ -541,162 +542,23 @@ export const JourneyView: React.FC<JourneyViewProps> = ({
           )}
         </section>
 
-        {/* Themed Biome Map Units with Connected Cubic Bézier SVG Trails */}
+        {/* Educato-Inspired Illustrated World-Map Biome Units */}
         <div className="space-y-8 pb-6">
-          {studyPlan.days.map((day, dayIdx) => {
-            const biome = BIOME_THEMES[dayIdx % BIOME_THEMES.length];
-            const nodeCoords = day.tasks.map((task, idx) => ({
-              task,
-              xPct: X_PCT_PATTERN[(idx + dayIdx) % X_PCT_PATTERN.length],
-              yPx: idx * ROW_HEIGHT + 110,
-            }));
-            const mapHeight = Math.max(220, day.tasks.length * ROW_HEIGHT + 68);
-
-            // Build smooth cubic Bézier SVG path in a 400-wide viewBox
-            const svgPath = nodeCoords.reduce((acc, pt, idx) => {
-              const x = (pt.xPct / 100) * 400;
-              const y = pt.yPx;
-              if (idx === 0) return `M ${x} ${y}`;
-              const prev = nodeCoords[idx - 1];
-              const px = (prev.xPct / 100) * 400;
-              const py = prev.yPx;
-              const midY = (py + y) / 2;
-              return `${acc} C ${px} ${midY}, ${x} ${midY}, ${x} ${y}`;
-            }, '');
-
-            return (
-              <section
-                key={day.id}
-                className={`rounded-3xl border-2 overflow-hidden shadow-xs ${
-                  darkMode ? biome.mapBgDark : biome.mapBgLight
-                }`}
-              >
-                {/* Biome Unit Header Banner with 3D Illustrated Logo */}
-                <div
-                  className={`bg-gradient-to-r ${biome.banner} border-b-4 text-white px-5 py-4 flex items-center justify-between gap-3`}
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-white/18 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0 shadow-sm">
-                      <img
-                        src={biome.logoUrl}
-                        alt={biome.name}
-                        className="w-9 h-9 object-contain drop-shadow-md"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-90">
-                        Unit {day.dayNumber} • {biome.name}
-                      </div>
-                      <h2 className="font-display font-extrabold text-lg leading-snug mt-0.5 truncate">
-                        {day.focusTopic}
-                      </h2>
-                    </div>
-                  </div>
-                  <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs shrink-0">
-                    {day.tasks.filter((t) => t.completed).length}/{day.tasks.length}
-                  </span>
-                </div>
-
-                {/* Illustrated Biome Map Canvas with SVG Trail */}
-                <div
-                  className="relative w-full overflow-hidden"
-                  style={{ height: `${mapHeight}px` }}
-                >
-                  {/* Floating Biome Scenery Accents */}
-                  <span className="absolute top-6 left-6 text-2xl opacity-35 select-none pointer-events-none">
-                    {biome.scenery[0]}
-                  </span>
-                  <span className="absolute top-1/2 right-7 text-3xl opacity-30 select-none pointer-events-none">
-                    {biome.scenery[1]}
-                  </span>
-                  <span className="absolute bottom-6 left-10 text-2xl opacity-35 select-none pointer-events-none">
-                    {biome.scenery[2]}
-                  </span>
-
-                  {/* Curved SVG Winding Trail */}
-                  {nodeCoords.length > 1 && (
-                    <svg
-                      viewBox={`0 0 400 ${mapHeight}`}
-                      preserveAspectRatio="none"
-                      className="absolute inset-0 w-full h-full pointer-events-none"
-                    >
-                      <path
-                        d={svgPath}
-                        fill="none"
-                        stroke={biome.trailStroke}
-                        strokeWidth="12"
-                        strokeLinecap="round"
-                        strokeDasharray="1 18"
-                        opacity={darkMode ? 0.35 : 0.45}
-                      />
-                    </svg>
-                  )}
-
-                  {/* Clickable 3D Milestone Nodes */}
-                  {nodeCoords.map(({ task, xPct, yPx }) => {
-                    const isCurrent =
-                      activeNode?.task.id === task.id && !task.completed;
-                    const Icon = task.completed
-                      ? Check
-                      : task.type === 'flashcards'
-                      ? Layers
-                      : task.type === 'quiz'
-                      ? Star
-                      : BookOpen;
-
-                    return (
-                      <div
-                        key={task.id}
-                        style={{
-                          left: `${xPct}%`,
-                          top: `${yPx}px`,
-                          transform: 'translate(-50%, -50%)',
-                        }}
-                        className="absolute flex flex-col items-center z-10"
-                      >
-                        {isCurrent && (
-                          <div className="animate-bounce-prompt mb-2 px-3.5 py-1 rounded-xl bg-white dark:bg-slate-800 border-2 border-indigo-400 dark:border-indigo-500 text-indigo-600 dark:text-indigo-300 font-display font-extrabold text-[11px] tracking-wide shadow-md">
-                            START
-                          </div>
-                        )}
-
-                        <button
-                          onClick={() => onStartLesson(day.id, task)}
-                          className={`btn-3d group relative w-18 h-18 rounded-full flex items-center justify-center border-b-[6px] transition-all duration-200 hover:scale-110 hover:-translate-y-1 cursor-pointer ${
-                            task.completed
-                              ? 'bg-emerald-500 border-emerald-700 text-white shadow-md shadow-emerald-500/25 hover:shadow-emerald-500/45'
-                              : isCurrent
-                              ? `${biome.activeNode} text-white ring-8 shadow-lg hover:shadow-xl`
-                              : darkMode
-                              ? 'bg-slate-800 border-slate-950 text-slate-200 hover:bg-indigo-600 hover:border-indigo-800 hover:text-white'
-                              : 'bg-white border-stone-300 text-slate-600 hover:bg-indigo-600 hover:border-indigo-800 hover:text-white shadow-sm hover:shadow-lg'
-                          }`}
-                        >
-                          <Icon
-                            className={`w-7 h-7 transition-transform duration-200 group-hover:scale-110 ${
-                              task.completed ? 'stroke-[3]' : ''
-                            }`}
-                          />
-                        </button>
-
-                        <button
-                          onClick={() => onStartLesson(day.id, task)}
-                          className="mt-2 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/95 hover:border-indigo-400 backdrop-blur-xs border border-stone-200/90 dark:border-slate-700/80 text-center max-w-[195px] shadow-xs transition-all hover:scale-105 cursor-pointer"
-                        >
-                          <div className="text-[11px] font-extrabold leading-tight truncate">
-                            {task.title}
-                          </div>
-                          <div className="text-[10px] font-semibold text-slate-400 mt-0.5">
-                            {task.durationMinutes} min • {task.type === 'flashcards' ? 'Cards' : 'Quiz'}
-                          </div>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
+          {studyPlan.days.map((day, dayIdx) => (
+            <BiomeMapCard
+              key={day.id}
+              day={day}
+              dayIndex={dayIdx}
+              activeTaskId={activeNode?.task.id}
+              attitude={settings.tutorAttitude}
+              onStartLesson={onStartLesson}
+              onMascotTap={() =>
+                onAskVoxa(
+                  `Hey Voxa! Give me a quick, fun pep talk and 1 key tip for "${day.focusTopic}"!`
+                )
+              }
+            />
+          ))}
 
           {/* Final Boss Exam 3D Trophy */}
           <div className="flex flex-col items-center pt-2">
