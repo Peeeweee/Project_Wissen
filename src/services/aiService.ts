@@ -593,6 +593,77 @@ Talk directly to the student and teach them why they missed it and how to rememb
   return { data: text, providerUsed, modelUsed };
 }
 
+export interface FeynmanGradeResult {
+  score: number;
+  verdict: string;
+  nailedPoints: string[];
+  missedPoints: string[];
+  spokenFeedback: string;
+}
+
+export async function gradeFeynmanExplanation(params: {
+  settings: AppSettings;
+  topic: string;
+  examName: string;
+  studentExplanation: string;
+}): Promise<AiCallResult<FeynmanGradeResult>> {
+  const { instruction: attitudeInstruction } = getAttitudeConfig(
+    params.settings.tutorAttitude,
+    params.settings.customAttitude,
+    params.settings.allowSpicyBanter
+  );
+  const languageInstruction = getLanguageInstruction(
+    params.settings.tutorLanguage
+  );
+
+  const systemInstruction = `You are Voxa grading a student's Feynman Teach-Back explanation (they are teaching YOU a concept from memory).
+Personality & Attitude: ${attitudeInstruction}
+Language & Style: ${languageInstruction}
+
+Return ONLY valid JSON matching this exact shape (no markdown fences):
+{
+  "score": 82,
+  "verdict": "Short 3-5 word headline",
+  "nailedPoints": ["Thing they explained well #1", "Thing #2"],
+  "missedPoints": ["Missing key detail or misconception #1"],
+  "spokenFeedback": "3-4 punchy natural spoken sentences reacting in your attitude & language, praising what they got right and filling the exact gap."
+}`;
+
+  const prompt = `Exam/Course: ${params.examName}
+Topic to explain: ${params.topic}
+Student's explanation: "${params.studentExplanation}"
+
+Grade their clarity, accuracy, and completeness from 0 to 100.`;
+
+  const { text, providerUsed, modelUsed } = await callAiRaw(
+    params.settings,
+    [{ role: 'user', content: prompt }],
+    {
+      systemInstruction,
+      jsonMode: true,
+      temperature: 0.5,
+      preferFastGroq: true,
+    }
+  );
+
+  const parsed = extractJson<Partial<FeynmanGradeResult>>(text);
+  const score = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 70)));
+
+  return {
+    data: {
+      score,
+      verdict: parsed.verdict || (score >= 80 ? 'Solid Mastery!' : 'Almost There!'),
+      nailedPoints: Array.isArray(parsed.nailedPoints) ? parsed.nailedPoints.slice(0, 4) : [],
+      missedPoints: Array.isArray(parsed.missedPoints) ? parsed.missedPoints.slice(0, 4) : [],
+      spokenFeedback:
+        parsed.spokenFeedback ||
+        `You scored ${score}% on ${params.topic}! Keep practicing the missing pieces.`,
+    },
+    providerUsed,
+    modelUsed,
+  };
+}
+
 function buildOfflineStudyPlan(params: {
   examName: string;
   targetScore: string;

@@ -121,6 +121,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const [coachMessages, setCoachMessages] = useState<Record<string, string>>({});
   const [coachLoading, setCoachLoading] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [followUpInput, setFollowUpInput] = useState('');
 
   useEffect(() => {
@@ -218,12 +219,16 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const speakCoaching = (text: string) => {
     if (!settings.voiceEnabled) return;
     void speakAsVoxa(text, {
-      voice: settings.voxaVoice || 'Puck',
+      voice: settings.voxaVoice || 'Zephyr',
       styleDirection: currentAttitude.option.voiceStyle,
       rate: currentAttitude.option.speechRate,
       pitch: currentAttitude.option.speechPitch,
       onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false),
+      onAudioLevel: (lvl) => setAudioLevel(lvl),
+      onEnd: () => {
+        setIsSpeaking(false);
+        setAudioLevel(0);
+      },
     });
   };
 
@@ -971,6 +976,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                         : 'oops'
                     }
                     attitude={settings.tutorAttitude}
+                    audioLevel={audioLevel}
                     size="sm"
                   />
                   <div>

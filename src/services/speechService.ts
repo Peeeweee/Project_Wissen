@@ -2,6 +2,7 @@ import type { VoxaVoiceId } from '../types';
 
 let audioCtx: AudioContext | null = null;
 let activeSource: AudioBufferSourceNode | null = null;
+let levelRafId: number | null = null;
 let playbackToken = 0;
 let currentAbort: AbortController | null = null;
 const bufferCache = new Map<string, ArrayBuffer>();
@@ -65,6 +66,10 @@ export function stripMarkdownForSpeech(text: string): string {
 
 export function stopSpeaking(): void {
   playbackToken += 1;
+  if (levelRafId !== null) {
+    cancelAnimationFrame(levelRafId);
+    levelRafId = null;
+  }
   if (currentAbort) {
     currentAbort.abort();
     currentAbort = null;
@@ -135,7 +140,8 @@ async function fetchTtsArrayBuffer(
 async function playDecodedBuffer(
   ctx: AudioContext,
   rawBuffer: ArrayBuffer,
-  myToken: number
+  myToken: number,
+  onAudioLevel?: (level: number) => void
 ): Promise<void> {
   if (ctx.state === 'suspended') {
     await ctx.resume();
@@ -146,9 +152,38 @@ async function playDecodedBuffer(
   await new Promise<void>((resolve) => {
     const src = ctx.createBufferSource();
     src.buffer = decoded;
-    src.connect(ctx.destination);
+
+    if (onAudioLevel) {
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      src.connect(analyser);
+      analyser.connect(ctx.destination);
+
+      const pump = () => {
+        if (myToken !== playbackToken) {
+          onAudioLevel(0);
+          return;
+        }
+        analyser.getByteFrequencyData(freqData);
+        let sum = 0;
+        for (let i = 0; i < freqData.length; i++) sum += freqData[i];
+        const avg = sum / freqData.length / 255;
+        onAudioLevel(Math.min(1, avg * 2.4));
+        levelRafId = requestAnimationFrame(pump);
+      };
+      levelRafId = requestAnimationFrame(pump);
+    } else {
+      src.connect(ctx.destination);
+    }
+
     activeSource = src;
     src.onended = () => {
+      if (levelRafId !== null) {
+        cancelAnimationFrame(levelRafId);
+        levelRafId = null;
+      }
+      onAudioLevel?.(0);
       if (activeSource === src) activeSource = null;
       resolve();
     };
@@ -158,7 +193,7 @@ async function playDecodedBuffer(
 
 /**
  * Plays lively Microsoft Edge Neural Voices via unlocked Web AudioContext with
- * sentence-first pipelining so voice starts fast and autoplays reliably in Brave/Chrome/Safari.
+ * sentence-first pipelining and live AnalyserNode lip-sync amplitude callback.
  */
 export async function speakAsVoxa(
   text: string,
@@ -169,6 +204,7 @@ export async function speakAsVoxa(
     pitch?: number;
     onStart?: () => void;
     onEnd?: () => void;
+    onAudioLevel?: (level: number) => void;
   }
 ): Promise<boolean> {
   stopSpeaking();
@@ -207,7 +243,7 @@ export async function speakAsVoxa(
         started = true;
         options?.onStart?.();
       }
-      await playDecodedBuffer(ctx, buf, myToken);
+      await playDecodedBuffer(ctx, buf, myToken, options?.onAudioLevel);
       if (myToken !== playbackToken) return false;
     }
 

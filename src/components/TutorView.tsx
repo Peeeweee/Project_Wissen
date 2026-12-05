@@ -1,10 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  CheckCircle2,
+  GraduationCap,
   Headphones,
   Loader2,
   MessageSquare,
   Mic,
   PhoneCall,
+  Radio,
   Send,
   Sparkles,
   Square,
@@ -17,13 +21,18 @@ import {
   TUTOR_LANGUAGES,
   VOXA_VOICES,
 } from '../data/tutorAttitudes';
-import { askTutor } from '../services/aiService';
+import {
+  askTutor,
+  gradeFeynmanExplanation,
+  type FeynmanGradeResult,
+} from '../services/aiService';
 import {
   speakAsVoxa,
   stopSpeaking,
   transcribeAudioBlob,
   unlockAudioPlayback,
 } from '../services/speechService';
+import { startVadRecording, type VadRecorderHandle } from '../services/vadRecorder';
 import type {
   AppSettings,
   ChatMessage,
@@ -73,21 +82,43 @@ export const TutorView: React.FC<TutorViewProps> = ({
   onClearChat,
   onClearInitialIntent,
 }) => {
-  const [viewMode, setViewMode] = useState<'voice' | 'chat'>('voice');
+  const [viewMode, setViewMode] = useState<'voice' | 'feynman' | 'chat'>('voice');
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [selectedMaterialId, setSelectedMaterialId] = useState(
     initialMaterialId || ''
   );
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [recording, setRecording] = useState(false);
+  const [speechDetected, setSpeechDetected] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [handsFree, setHandsFree] = useState(true);
+  const [handsFreeActive, setHandsFreeActive] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
 
+  // Feynman "Teach Voxa Back" state
+  const [feynmanTopic, setFeynmanTopic] = useState(
+    weakAreas[0]?.topic || examName
+  );
+  const [feynmanInput, setFeynmanInput] = useState('');
+  const [feynmanGrading, setFeynmanGrading] = useState(false);
+  const [feynmanResult, setFeynmanResult] = useState<FeynmanGradeResult | null>(
+    null
+  );
+
   const endRef = useRef<HTMLDivElement>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const streamRef = useRef<MediaStream | null>(null);
+  const vadHandleRef = useRef<VadRecorderHandle | null>(null);
+  const handsFreeActiveRef = useRef(false);
+  const viewModeRef = useRef(viewMode);
+
+  useEffect(() => {
+    handsFreeActiveRef.current = handsFreeActive;
+  }, [handsFreeActive]);
+
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -95,8 +126,9 @@ export const TutorView: React.FC<TutorViewProps> = ({
 
   useEffect(() => {
     return () => {
+      handsFreeActiveRef.current = false;
+      vadHandleRef.current?.cancel();
       stopSpeaking();
-      streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
@@ -115,99 +147,132 @@ export const TutorView: React.FC<TutorViewProps> = ({
 
   const currentAttitude = getAttitudeConfig(
     settings.tutorAttitude,
-    settings.customAttitude
+    settings.customAttitude,
+    settings.allowSpicyBanter
   );
 
-  const speakText = (id: string, text: string) => {
+  const speakText = (
+    id: string,
+    text: string,
+    onDoneCallback?: () => void
+  ) => {
     if (speakingId === id) {
       stopSpeaking();
       setSpeakingId(null);
+      setAudioLevel(0);
       return;
     }
 
     void speakAsVoxa(text, {
-      voice: settings.voxaVoice || 'Puck',
+      voice: settings.voxaVoice || 'Zephyr',
       styleDirection: currentAttitude.option.voiceStyle,
       rate: currentAttitude.option.speechRate,
       pitch: currentAttitude.option.speechPitch,
       onStart: () => setSpeakingId(id),
-      onEnd: () => setSpeakingId(null),
+      onAudioLevel: (lvl) => setAudioLevel(lvl),
+      onEnd: () => {
+        setSpeakingId(null);
+        setAudioLevel(0);
+        onDoneCallback?.();
+      },
     });
   };
 
-  /** High-accuracy Whisper Large v3 Turbo recording via MediaRecorder */
-  const toggleWhisperRecording = async (autoSendAfterTranscribe: boolean) => {
+  const stopAllVoiceLoop = () => {
+    setHandsFreeActive(false);
+    handsFreeActiveRef.current = false;
+    vadHandleRef.current?.cancel();
+    vadHandleRef.current = null;
+    setRecording(false);
+    setSpeechDetected(false);
+    setAudioLevel(0);
+    stopSpeaking();
+    setSpeakingId(null);
+  };
+
+  /** Start recording with optional automatic silence detection (Hands-Free VAD) */
+  const startListening = async (mode: 'voice-call' | 'chat-dictate' | 'feynman') => {
     unlockAudioPlayback();
     setMicError(null);
 
-    if (recording && mediaRecorderRef.current) {
-      mediaRecorderRef.current.stop();
+    if (recording && vadHandleRef.current) {
+      vadHandleRef.current.stopNow();
       setRecording(false);
+      setSpeechDetected(false);
       return;
     }
 
     stopSpeaking();
     setSpeakingId(null);
 
+    const useAutoStop = mode === 'voice-call' && handsFree;
+    if (mode === 'voice-call' && handsFree) {
+      setHandsFreeActive(true);
+      handsFreeActiveRef.current = true;
+    }
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : '';
-
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
-
-      audioChunksRef.current = [];
-
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
-      };
-
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-
-        const blob = new Blob(audioChunksRef.current, {
-          type: recorder.mimeType || 'audio/webm',
-        });
-
-        if (blob.size < 400) {
-          setMicError('Recording was too short — try holding or speaking a bit longer.');
-          return;
-        }
-
-        setTranscribing(true);
-        try {
-          const transcript = await transcribeAudioBlob(blob);
-          if (!transcript) {
-            setMicError("Couldn't catch any words — try speaking closer to your mic.");
-            return;
-          }
-
-          if (autoSendAfterTranscribe) {
-            void sendMessage(transcript, true);
-          } else {
-            setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
-          }
-        } catch (err) {
-          setMicError(
-            err instanceof Error ? err.message : 'Voice transcription failed.'
-          );
-        } finally {
-          setTranscribing(false);
-        }
-      };
-
-      mediaRecorderRef.current = recorder;
-      recorder.start();
       setRecording(true);
+      setSpeechDetected(false);
+
+      const handle = await startVadRecording({
+        autoStopOnSilence: useAutoStop,
+        silenceDurationMs: 1350,
+        onMicLevel: (lvl) => setAudioLevel(lvl),
+        onSpeechDetected: () => setSpeechDetected(true),
+        onEmpty: () => {
+          setRecording(false);
+          setSpeechDetected(false);
+          setAudioLevel(0);
+          if (mode === 'voice-call' && handsFreeActiveRef.current) {
+            setMicError('No speech caught — tap the mic to resume call.');
+            setHandsFreeActive(false);
+            handsFreeActiveRef.current = false;
+          } else {
+            setMicError('Recording was too short — try speaking a bit longer.');
+          }
+        },
+        onComplete: async (blob) => {
+          setRecording(false);
+          setSpeechDetected(false);
+          setAudioLevel(0);
+          vadHandleRef.current = null;
+
+          setTranscribing(true);
+          try {
+            const transcript = await transcribeAudioBlob(blob);
+            if (!transcript) {
+              setMicError("Couldn't catch any words — try speaking closer to your mic.");
+              setHandsFreeActive(false);
+              handsFreeActiveRef.current = false;
+              return;
+            }
+
+            if (mode === 'voice-call') {
+              void sendMessage(transcript, true);
+            } else if (mode === 'feynman') {
+              setFeynmanInput(transcript);
+              void handleFeynmanGrade(transcript);
+            } else {
+              setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+            }
+          } catch (err) {
+            setMicError(
+              err instanceof Error ? err.message : 'Voice transcription failed.'
+            );
+            setHandsFreeActive(false);
+            handsFreeActiveRef.current = false;
+          } finally {
+            setTranscribing(false);
+          }
+        },
+      });
+
+      vadHandleRef.current = handle;
     } catch {
+      setRecording(false);
+      setHandsFreeActive(false);
+      handsFreeActiveRef.current = false;
       setMicError(
         'Microphone permission denied. Please allow mic access in your browser bar.'
       );
@@ -257,8 +322,20 @@ export const TutorView: React.FC<TutorViewProps> = ({
       };
       onAppendMessages([assistantMsg]);
 
-      if ((autoSpeakReply || viewMode === 'voice') && voiceEnabled) {
-        speakText(assistantMsg.id, assistantMsg.content);
+      if ((autoSpeakReply || viewModeRef.current === 'voice') && voiceEnabled) {
+        speakText(assistantMsg.id, assistantMsg.content, () => {
+          // Continuous Hands-Free Call Loop: automatically listen for the user's next turn!
+          if (
+            handsFreeActiveRef.current &&
+            viewModeRef.current === 'voice'
+          ) {
+            setTimeout(() => {
+              if (handsFreeActiveRef.current && viewModeRef.current === 'voice') {
+                void startListening('voice-call');
+              }
+            }, 350);
+          }
+        });
       }
     } catch {
       onAppendMessages([
@@ -271,8 +348,37 @@ export const TutorView: React.FC<TutorViewProps> = ({
           isError: true,
         },
       ]);
+      setHandsFreeActive(false);
+      handsFreeActiveRef.current = false;
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleFeynmanGrade = async (explanationOverride?: string) => {
+    unlockAudioPlayback();
+    const text = (explanationOverride ?? feynmanInput).trim();
+    if (!text || feynmanGrading) return;
+
+    setFeynmanGrading(true);
+    setFeynmanResult(null);
+    setMicError(null);
+
+    try {
+      const res = await gradeFeynmanExplanation({
+        settings,
+        topic: feynmanTopic.trim() || examName,
+        examName,
+        studentExplanation: text,
+      });
+      setFeynmanResult(res.data);
+      if (voiceEnabled && res.data.spokenFeedback) {
+        speakText(`feyn-${Date.now()}`, res.data.spokenFeedback);
+      }
+    } catch {
+      setMicError('Could not grade right now—please try again.');
+    } finally {
+      setFeynmanGrading(false);
     }
   };
 
@@ -353,13 +459,14 @@ export const TutorView: React.FC<TutorViewProps> = ({
             mood={
               recording
                 ? 'happy'
-                : sending || transcribing
+                : sending || transcribing || feynmanGrading
                 ? 'thinking'
                 : speakingId
                 ? 'speaking'
                 : 'happy'
             }
             attitude={settings.tutorAttitude}
+            audioLevel={audioLevel}
             size="sm"
           />
           <div>
@@ -367,12 +474,12 @@ export const TutorView: React.FC<TutorViewProps> = ({
               Talk with Voxa
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Lively neural voice • Whisper Large v3 speech detection • Joke, chat, or study
+              Hands-free voice call • Teach Voxa Back • Fast Groq + Whisper Large v3
             </p>
           </div>
         </div>
 
-        {/* Mode Toggle + Attitude + Voice Pickers */}
+        {/* 3-Mode Toggle + Language + Voice + Attitude */}
         <div className="flex flex-wrap items-center gap-2">
           <div
             className={`inline-flex p-1 rounded-xl border ${
@@ -390,10 +497,27 @@ export const TutorView: React.FC<TutorViewProps> = ({
               }`}
             >
               <PhoneCall className="w-3.5 h-3.5" />
-              Live Voice
+              Live Call
             </button>
             <button
-              onClick={() => setViewMode('chat')}
+              onClick={() => {
+                stopAllVoiceLoop();
+                setViewMode('feynman');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                viewMode === 'feynman'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              Teach Voxa
+            </button>
+            <button
+              onClick={() => {
+                stopAllVoiceLoop();
+                setViewMode('chat');
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
                 viewMode === 'chat'
                   ? 'bg-indigo-600 text-white'
@@ -401,7 +525,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5" />
-              Text Chat
+              Chat
             </button>
           </div>
 
@@ -435,7 +559,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
 
           <select
             aria-label="Voxa Voice"
-            value={settings.voxaVoice || 'Puck'}
+            value={settings.voxaVoice || 'Zephyr'}
             onChange={(e) =>
               onUpdateSettings({ voxaVoice: e.target.value as VoxaVoiceId })
             }
@@ -447,7 +571,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
           >
             {VOXA_VOICES.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.emoji} Voice: {v.name}
+                {v.emoji} {v.name}
               </option>
             ))}
           </select>
@@ -499,20 +623,47 @@ export const TutorView: React.FC<TutorViewProps> = ({
         </div>
       )}
 
-      {/* ---------------- LIVE VOICE HANGOUT MODE ---------------- */}
-      {viewMode === 'voice' ? (
+      {/* ---------------- 1. HANDS-FREE LIVE VOICE CALL MODE ---------------- */}
+      {viewMode === 'voice' && (
         <div
           className={`rounded-3xl border-2 p-6 sm:p-8 flex flex-col items-center text-center space-y-6 ${cardClass}`}
         >
-          {/* Glowing Mascot Stage */}
+          {/* Hands-Free Auto-Listen Toggle Pill */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !handsFree;
+                setHandsFree(next);
+                if (!next) {
+                  setHandsFreeActive(false);
+                  handsFreeActiveRef.current = false;
+                }
+              }}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border flex items-center gap-1.5 transition-all ${
+                handsFree
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
+                  : darkMode
+                  ? 'bg-slate-800 border-slate-700 text-slate-400'
+                  : 'bg-stone-100 border-stone-200 text-slate-500'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5" />
+              Hands-Free Auto-Listen: {handsFree ? 'ON' : 'OFF'}
+            </button>
+          </div>
+
+          {/* Audio-Reactive Glowing Mascot Stage */}
           <div className="relative flex items-center justify-center py-2">
-            {(recording || speakingId) && (
-              <span
-                className={`absolute w-36 h-36 rounded-full animate-ping opacity-20 ${
-                  recording ? 'bg-rose-500' : 'bg-indigo-500'
-                }`}
-              />
-            )}
+            <div
+              style={{
+                transform: `scale(${1 + audioLevel * 0.35})`,
+                opacity: recording || speakingId ? 0.28 + audioLevel * 0.35 : 0,
+              }}
+              className={`absolute w-36 h-36 rounded-full transition-transform duration-75 pointer-events-none ${
+                recording ? 'bg-rose-500' : 'bg-indigo-500'
+              }`}
+            />
             <div
               className={`relative p-4 rounded-full border-4 transition-all ${
                 recording
@@ -535,6 +686,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
                     : 'happy'
                 }
                 attitude={settings.tutorAttitude}
+                audioLevel={audioLevel}
                 size="lg"
               />
             </div>
@@ -544,14 +696,18 @@ export const TutorView: React.FC<TutorViewProps> = ({
           <div className="space-y-1 max-w-lg">
             <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               {recording
-                ? '🎙️ Listening to you... tap again when done!'
+                ? handsFree
+                  ? speechDetected
+                    ? '🎙️ Hearing you! Pause when finished and I will reply...'
+                    : '🎙️ Listening... start talking anytime!'
+                  : '🎙️ Recording... tap Stop & Send when done!'
                 : transcribing
-                ? '✨ Whisper is reading your words...'
+                ? '✨ Whisper is detecting your words...'
                 : sending
                 ? `💭 Voxa (${currentAttitude.option.label}) is thinking...`
                 : speakingId
-                ? `🔊 Voxa (${settings.voxaVoice || 'Puck'}) is talking...`
-                : `Ready to chat • ${currentAttitude.option.emoji} ${currentAttitude.option.label}`}
+                ? `🔊 Voxa is talking...`
+                : `Ready to talk • ${currentAttitude.option.emoji} ${currentAttitude.option.label}`}
             </div>
 
             {latestUserMsg && (
@@ -561,12 +717,12 @@ export const TutorView: React.FC<TutorViewProps> = ({
             )}
           </div>
 
-          {/* Giant Tactile Push-to-Talk Button */}
+          {/* Giant Tactile Call Button */}
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               disabled={transcribing || sending}
-              onClick={() => void toggleWhisperRecording(true)}
+              onClick={() => void startListening('voice-call')}
               className={`btn-3d px-8 py-4 rounded-2xl font-display font-extrabold text-base border-b-4 flex items-center gap-3 shadow-lg transition-all disabled:opacity-60 ${
                 recording
                   ? 'bg-rose-600 hover:bg-rose-500 border-rose-800 text-white shadow-rose-500/25'
@@ -581,27 +737,24 @@ export const TutorView: React.FC<TutorViewProps> = ({
               ) : recording ? (
                 <>
                   <Square className="w-5 h-5 fill-current" />
-                  Stop &amp; Send
+                  {handsFree ? 'Send Now' : 'Stop & Send'}
                 </>
               ) : (
                 <>
                   <Mic className="w-5 h-5" />
-                  Tap to Talk
+                  {handsFree ? 'Start Hands-Free Call' : 'Tap to Talk'}
                 </>
               )}
             </button>
 
-            {speakingId && (
+            {(handsFreeActive || speakingId || recording) && (
               <button
                 type="button"
-                onClick={() => {
-                  stopSpeaking();
-                  setSpeakingId(null);
-                }}
+                onClick={stopAllVoiceLoop}
                 className="btn-3d px-5 py-4 rounded-2xl border-2 border-b-4 border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-sm flex items-center gap-2"
               >
                 <Square className="w-4 h-4 fill-current text-rose-500" />
-                Stop Voice
+                End Call
               </button>
             )}
           </div>
@@ -653,8 +806,224 @@ export const TutorView: React.FC<TutorViewProps> = ({
             ))}
           </div>
         </div>
-      ) : (
-        /* ---------------- TEXT + VOICE CHAT MODE ---------------- */
+      )}
+
+      {/* ---------------- 2. FEYNMAN "TEACH VOXA BACK" MODE ---------------- */}
+      {viewMode === 'feynman' && (
+        <div className={`rounded-3xl border-2 p-6 sm:p-8 space-y-6 ${cardClass}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <VoxaMascot
+              mood={
+                feynmanGrading
+                  ? 'thinking'
+                  : speakingId
+                  ? 'speaking'
+                  : feynmanResult
+                  ? feynmanResult.score >= 80
+                    ? 'celebrate'
+                    : 'oops'
+                  : 'happy'
+              }
+              attitude={settings.tutorAttitude}
+              audioLevel={audioLevel}
+              size="md"
+            />
+            <div className="space-y-1">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                🎓 Feynman Mastery Challenge
+              </div>
+              <h2 className="font-display font-extrabold text-xl">
+                Teach Voxa Back Out Loud!
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Pretend Voxa is a total beginner—explain the concept in your own words (English or Taglish) and Voxa will grade your real understanding 0–100%.
+              </p>
+            </div>
+          </div>
+
+          {/* Topic Picker */}
+          <div className="space-y-2">
+            <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              Topic You&apos;re Explaining
+            </label>
+            <input
+              type="text"
+              value={feynmanTopic}
+              onChange={(e) => setFeynmanTopic(e.target.value)}
+              placeholder="e.g., Glycolysis, Action Potentials, Newton's 2nd Law..."
+              className={`w-full px-4 py-3 rounded-2xl border-2 text-sm font-semibold focus:outline-none focus:border-indigo-500 ${
+                darkMode
+                  ? 'bg-slate-800 border-slate-700 text-white'
+                  : 'bg-stone-50 border-stone-200 text-slate-900'
+              }`}
+            />
+            {weakAreas.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {weakAreas.slice(0, 4).map((w) => (
+                  <button
+                    key={w.topic}
+                    type="button"
+                    onClick={() => setFeynmanTopic(w.topic)}
+                    className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                      feynmanTopic === w.topic
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : darkMode
+                        ? 'bg-slate-800 border-slate-700 text-slate-300'
+                        : 'bg-stone-50 border-stone-200 text-slate-600'
+                    }`}
+                  >
+                    {w.topic} ({w.accuracy}%)
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Voice or Text Explanation */}
+          <div className="space-y-3">
+            <textarea
+              rows={3}
+              value={feynmanInput}
+              onChange={(e) => setFeynmanInput(e.target.value)}
+              placeholder="Tap 'Explain Out Loud' below or type your explanation here..."
+              className={`w-full px-4 py-3 rounded-2xl border-2 text-sm focus:outline-none focus:border-indigo-500 ${
+                darkMode
+                  ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
+                  : 'bg-stone-50 border-stone-200 text-slate-900 placeholder-slate-400'
+              }`}
+            />
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={transcribing || feynmanGrading}
+                onClick={() => void startListening('feynman')}
+                className={`btn-3d px-6 py-3 rounded-2xl font-display font-extrabold text-sm border-b-4 flex items-center gap-2 text-white ${
+                  recording
+                    ? 'bg-rose-600 border-rose-800'
+                    : 'bg-indigo-600 hover:bg-indigo-500 border-indigo-800'
+                }`}
+              >
+                {transcribing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Transcribing...
+                  </>
+                ) : recording ? (
+                  <>
+                    <Square className="w-4 h-4 fill-current" />
+                    Stop &amp; Grade Me!
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-4 h-4" />
+                    Explain Out Loud
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={feynmanGrading || !feynmanInput.trim()}
+                onClick={() => void handleFeynmanGrade()}
+                className="btn-3d px-5 py-3 rounded-2xl border-2 border-b-4 border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-extrabold text-sm flex items-center gap-2 disabled:opacity-50"
+              >
+                {feynmanGrading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Grading...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 text-indigo-500" />
+                    Grade Text Explanation
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Feynman Scorecard Result */}
+          {feynmanResult && (
+            <div
+              className={`rounded-2xl border-2 p-5 space-y-4 ${
+                darkMode
+                  ? 'bg-slate-800/60 border-indigo-500/40'
+                  : 'bg-indigo-50/40 border-indigo-200'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div
+                    className={`w-14 h-14 rounded-2xl font-display font-extrabold text-xl flex items-center justify-center text-white ${
+                      feynmanResult.score >= 80
+                        ? 'bg-emerald-500'
+                        : feynmanResult.score >= 60
+                        ? 'bg-amber-500'
+                        : 'bg-rose-500'
+                    }`}
+                  >
+                    {feynmanResult.score}%
+                  </div>
+                  <div>
+                    <div className="font-display font-extrabold text-lg">
+                      {feynmanResult.verdict}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Feynman Clarity &amp; Accuracy Score
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() =>
+                    speakText('feyn-replay', feynmanResult.spokenFeedback)
+                  }
+                  className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Volume2 className="w-3.5 h-3.5 text-indigo-500" />
+                  Replay Feedback
+                </button>
+              </div>
+
+              <p className="text-sm leading-relaxed font-medium">
+                {feynmanResult.spokenFeedback}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                {feynmanResult.nailedPoints.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
+                    <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" /> What You Nailed
+                    </div>
+                    <ul className="text-xs space-y-1 text-emerald-900 dark:text-emerald-100 list-disc pl-4">
+                      {feynmanResult.nailedPoints.map((pt, idx) => (
+                        <li key={idx}>{pt}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {feynmanResult.missedPoints.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-1.5">
+                    <div className="text-xs font-extrabold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4" /> Gaps to Fill
+                    </div>
+                    <ul className="text-xs space-y-1 text-amber-950 dark:text-amber-100 list-disc pl-4">
+                      {feynmanResult.missedPoints.map((pt, idx) => (
+                        <li key={idx}>{pt}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ---------------- 3. TEXT + VOICE CHAT MODE ---------------- */}
+      {viewMode === 'chat' && (
         <div className="flex flex-col h-[calc(100vh-14rem)] max-h-[680px] space-y-3">
           {/* Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -779,7 +1148,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
             <button
               type="button"
               disabled={transcribing}
-              onClick={() => void toggleWhisperRecording(false)}
+              onClick={() => void startListening('chat-dictate')}
               title={
                 recording
                   ? 'Stop recording & transcribe with Whisper'

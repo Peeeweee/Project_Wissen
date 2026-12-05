@@ -7,6 +7,7 @@ interface VoxaMascotProps {
   mood?: MascotMood;
   attitude?: TutorAttitudeId;
   size?: 'sm' | 'md' | 'lg';
+  audioLevel?: number;
   className?: string;
 }
 
@@ -14,6 +15,7 @@ export const VoxaMascot: React.FC<VoxaMascotProps> = ({
   mood = 'happy',
   attitude = 'encouraging',
   size = 'md',
+  audioLevel = 0,
   className = '',
 }) => {
   const dims =
@@ -83,8 +85,14 @@ export const VoxaMascot: React.FC<VoxaMascotProps> = ({
       } ${className}`}
     >
       <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-sm">
-        {/* Soft aura behind Voxa */}
-        <circle cx="50" cy="52" r="44" fill={c.light} opacity="0.16" />
+        {/* Soft audio-reactive aura behind Voxa */}
+        <circle
+          cx="50"
+          cy="52"
+          r={42 + Math.round(audioLevel * 7)}
+          fill={c.light}
+          opacity={0.16 + audioLevel * 0.25}
+        />
 
         {/* Little antenna / spark tuft */}
         <path
@@ -195,9 +203,15 @@ export const VoxaMascot: React.FC<VoxaMascotProps> = ({
           </>
         )}
 
-        {/* Mouth */}
+        {/* Mouth (audio-reactive lip-sync when speaking!) */}
         {mood === 'speaking' ? (
-          <ellipse cx="50" cy="61" rx="6" ry="4.8" fill="#1E293B" />
+          <ellipse
+            cx="50"
+            cy="61"
+            rx={5.2 + audioLevel * 3.5}
+            ry={2.8 + audioLevel * 5.2}
+            fill="#1E293B"
+          />
         ) : mood === 'thinking' ? (
           <circle cx="52" cy="61" r="3" fill="#1E293B" />
         ) : mood === 'oops' ? (
