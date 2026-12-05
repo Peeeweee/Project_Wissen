@@ -12,14 +12,14 @@ export type VoxaVoiceId =
   | 'Natasha';
 
 const EDGE_VOICE_MAP: Record<VoxaVoiceId, string> = {
-  Zephyr: 'en-US-JennyNeural',
-  Blessica: 'en-US-AvaMultilingualNeural',
-  Angelo: 'en-US-AndrewMultilingualNeural',
-  Aoede: 'en-US-EmmaMultilingualNeural',
-  Puck: 'en-US-BrianMultilingualNeural',
-  Fenrir: 'en-US-GuyNeural',
-  Kore: 'en-GB-SoniaNeural',
-  Natasha: 'en-AU-NatashaNeural',
+  Zephyr: 'en-US-JennyNeural',      // ~660ms ultra-fast, warm & lively
+  Blessica: 'en-US-AriaNeural',     // ~950ms expressive & conversational
+  Angelo: 'en-US-EricNeural',       // ~800ms crisp, upbeat young male
+  Aoede: 'en-AU-NatashaNeural',     // ~780ms bubbly, friendly female
+  Puck: 'en-US-GuyNeural',          // ~1100ms witty, relaxed male
+  Fenrir: 'en-US-EricNeural',       // ~800ms energetic coach
+  Kore: 'en-GB-SoniaNeural',        // crisp British female
+  Natasha: 'en-AU-NatashaNeural',   // ~780ms breezy Australian female
 };
 
 const ORPHEUS_VOICE_MAP: Record<VoxaVoiceId, string> = {
@@ -39,6 +39,8 @@ let orpheusTermsBlockedUntil = 0;
 
 function sanitizeForSpeech(text: string): string {
   return text
+    // Strip emojis & pictographs so SSML never chokes on surrogate pairs
+    .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
     .replace(/[<>&"']/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -81,8 +83,8 @@ async function tryGroqOrpheus(params: {
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       if (/model_terms_required|terms acceptance/i.test(errText)) {
-        // Cache for 60s so subsequent calls skip straight to Edge TTS with 0ms penalty
-        orpheusTermsBlockedUntil = Date.now() + 60_000;
+        // Cache for 1 hour so subsequent calls skip straight to Edge TTS with 0ms penalty
+        orpheusTermsBlockedUntil = Date.now() + 3_600_000;
       }
       return null;
     }
@@ -166,41 +168,50 @@ export async function synthesizeBestNeuralSpeech(params: {
   });
   if (orpheus) return orpheus;
 
-  // 3. Microsoft Edge Neural Voices fallback
+  // 3. Microsoft Edge Neural Voices fallback (with automatic fast retry on JennyNeural)
   const edgeVoice = EDGE_VOICE_MAP[voiceKey];
   const ratePct = Math.round(((params.rate ?? 1.08) - 1) * 100);
   const rateStr = `${ratePct >= 0 ? '+' : ''}${Math.max(-25, Math.min(35, ratePct))}%`;
   const pitchHz = Math.round(((params.pitch ?? 1.0) - 1) * 35);
   const pitchStr = `${pitchHz >= 0 ? '+' : ''}${Math.max(-15, Math.min(15, pitchHz))}Hz`;
 
-  const tts = new MsEdgeTTS();
-  try {
-    await tts.setMetadata(
-      edgeVoice,
-      OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
-    );
-
-    const { audioStream } = tts.toStream(cleanText, {
-      rate: rateStr,
-      pitch: pitchStr,
-    });
-
-    const chunks: Buffer[] = [];
-    for await (const chunk of audioStream) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
-
-    const buffer = Buffer.concat(chunks);
-    if (buffer.length < 100) {
-      throw new Error('Empty audio from Edge Neural TTS');
-    }
-
-    return { buffer, contentType: 'audio/mpeg', engine: `edge:${edgeVoice}` };
-  } finally {
+  const runEdgeSynthesis = async (targetVoice: string, useProsody: boolean) => {
+    const tts = new MsEdgeTTS();
     try {
-      tts.close();
-    } catch {
-      // ignore
+      await tts.setMetadata(
+        targetVoice,
+        OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
+      );
+
+      const { audioStream } = tts.toStream(
+        cleanText,
+        useProsody ? { rate: rateStr, pitch: pitchStr } : { rate: rateStr }
+      );
+
+      const chunks: Buffer[] = [];
+      for await (const chunk of audioStream) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+
+      const buffer = Buffer.concat(chunks);
+      if (buffer.length < 100) {
+        throw new Error('Empty audio from Edge Neural TTS');
+      }
+
+      return { buffer, contentType: 'audio/mpeg', engine: `edge:${targetVoice}` };
+    } finally {
+      try {
+        tts.close();
+      } catch {
+        // ignore
+      }
     }
+  };
+
+  try {
+    return await runEdgeSynthesis(edgeVoice, true);
+  } catch {
+    // Retry once with ultra-reliable en-US-JennyNeural without custom pitch
+    return await runEdgeSynthesis('en-US-JennyNeural', false);
   }
 }

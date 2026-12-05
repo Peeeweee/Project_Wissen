@@ -89,14 +89,49 @@ export function stopSpeaking(): void {
   }
 }
 
-/** Split text into [firstSentence, rest] so sentence 1 plays in <0.8s while the rest preloads! */
+/** Split text into [firstSentence, rest] so sentence 1 plays in ~0.7s while the rest preloads! */
 function splitForPipelining(text: string): string[] {
-  if (text.length <= 130) return [text];
-  const match = text.match(/^(.{35,160}?[.!?]+)\s+([\s\S]+)$/);
+  if (text.length <= 105) return [text];
+  const match = text.match(/^(.{25,130}?[.!?]+)\s+([\s\S]+)$/);
   if (match && match[1] && match[2]) {
     return [match[1].trim(), match[2].trim()];
   }
   return [text];
+}
+
+function speakBrowserFallback(
+  text: string,
+  rate: number,
+  myToken: number,
+  onStart?: () => void,
+  onEnd?: () => void
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    onEnd?.();
+    return Promise.resolve(false);
+  }
+  return new Promise<boolean>((resolve) => {
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = Math.max(0.85, Math.min(1.25, rate));
+      utter.onstart = () => {
+        if (myToken === playbackToken) onStart?.();
+      };
+      utter.onend = () => {
+        if (myToken === playbackToken) onEnd?.();
+        resolve(true);
+      };
+      utter.onerror = () => {
+        if (myToken === playbackToken) onEnd?.();
+        resolve(false);
+      };
+      window.speechSynthesis.speak(utter);
+    } catch {
+      if (myToken === playbackToken) onEnd?.();
+      resolve(false);
+    }
+  });
 }
 
 async function fetchTtsArrayBuffer(
@@ -233,8 +268,9 @@ export async function speakAsVoxa(
   currentAbort = controller;
 
   try {
-    // Fire all chunk fetches immediately in parallel; play chunk 1 the instant it arrives!
-    const fetchPromises = chunks.map((chunk) =>
+    // Wrap every pipelined fetch with .catch(() => null) so aborted/failed chunks NEVER
+    // emit Uncaught (in promise) AbortError or TTS HTTP 500 in DevTools!
+    const safeFetchChunk = (chunk: string) =>
       fetchTtsArrayBuffer(
         chunk,
         voice,
@@ -242,13 +278,37 @@ export async function speakAsVoxa(
         pitch,
         options?.kaggleTtsUrl,
         controller.signal
-      )
-    );
+      ).catch(() => null);
 
+    // Fetch sentence 1 immediately; start prefetching sentence 2 right after sentence 1 starts playing
+    // so we avoid opening 2 simultaneous Edge WebSockets at the exact same millisecond.
+    let nextPrefetch: Promise<ArrayBuffer | null> | null = null;
     let started = false;
-    for (const p of fetchPromises) {
-      const buf = await p;
+
+    for (let i = 0; i < chunks.length; i++) {
+      const buf =
+        i === 0 ? await safeFetchChunk(chunks[0]) : await (nextPrefetch ?? safeFetchChunk(chunks[i]));
       if (myToken !== playbackToken) return false;
+
+      if (!buf) {
+        if (!started) {
+          // Seamless browser speech fallback if server TTS fails so Voxa is NEVER silent
+          return await speakBrowserFallback(
+            clean,
+            rate,
+            myToken,
+            options?.onStart,
+            options?.onEnd
+          );
+        }
+        break;
+      }
+
+      // Kick off next chunk prefetch while this chunk plays!
+      if (i + 1 < chunks.length) {
+        nextPrefetch = safeFetchChunk(chunks[i + 1]);
+      }
+
       if (!started) {
         started = true;
         options?.onStart?.();
