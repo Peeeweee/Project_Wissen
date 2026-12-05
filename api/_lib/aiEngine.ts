@@ -19,8 +19,12 @@ export interface AiEngineResult {
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_FALLBACKS = [
   'gemini-3-flash-preview',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
+  'gemini-3.1-flash-lite',
+];
+const GROQ_FALLBACKS = [
+  'openai/gpt-oss-120b',
+  'qwen/qwen3.8-27b',
+  'openai/gpt-oss-20b',
 ];
 
 export function getServerKey(
@@ -309,13 +313,24 @@ export async function runAiChat(
     if (p === 'groq') {
       const k = resolveKey('groq');
       if (!k) throw new Error('NEEDS_FALLBACK');
-      return callOpenAiCompatible({
-        url: 'https://api.groq.com/openai/v1/chat/completions',
-        apiKey: k,
-        providerName: 'groq',
-        model: m || 'llama-3.3-70b-versatile',
-        payload,
-      });
+      const groqModels = Array.from(
+        new Set([m || GROQ_FALLBACKS[0], ...GROQ_FALLBACKS])
+      );
+      let lastErr: unknown = new Error('Groq failed');
+      for (const gm of groqModels) {
+        try {
+          return await callOpenAiCompatible({
+            url: 'https://api.groq.com/openai/v1/chat/completions',
+            apiKey: k,
+            providerName: 'groq',
+            model: gm,
+            payload,
+          });
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      throw lastErr;
     }
     if (p === 'openrouter') {
       const k = resolveKey('openrouter');
@@ -347,20 +362,22 @@ export async function runAiChat(
       try {
         return await executeProvider('gemini', 'gemini-3-flash-preview');
       } catch {
-        return { ...(await callFreeCloud(payload)), fellBack: true };
+        // Fall through to Groq if Gemini hits free-tier rate limits
       }
     }
-    if (getServerKey('openai', env)) {
-      return executeProvider('openai', 'gpt-4o-mini');
-    }
-    if (getServerKey('anthropic', env)) {
-      return executeProvider('anthropic', 'claude-sonnet-4-20250514');
-    }
     if (getServerKey('groq', env)) {
-      return executeProvider('groq', 'llama-3.3-70b-versatile');
+      try {
+        return await executeProvider('groq', 'openai/gpt-oss-120b');
+      } catch {
+        // Fall through to free-cloud backup
+      }
     }
     if (getServerKey('openrouter', env)) {
-      return executeProvider('openrouter', 'google/gemini-3-flash-preview');
+      try {
+        return await executeProvider('openrouter', 'google/gemini-3-flash-preview');
+      } catch {
+        // Fall through
+      }
     }
     return callFreeCloud(payload);
   }
@@ -376,6 +393,27 @@ export async function runAiChat(
       err instanceof Error &&
       (err.message === 'NEEDS_FALLBACK' || requestedProvider !== 'ollama')
     ) {
+      // Seamless free fallback chain: try Groq -> Gemini -> Free Cloud
+      if (requestedProvider !== 'groq' && getServerKey('groq', env)) {
+        try {
+          return {
+            ...(await executeProvider('groq', 'openai/gpt-oss-120b')),
+            fellBack: true,
+          };
+        } catch {
+          // continue
+        }
+      }
+      if (requestedProvider !== 'gemini' && getServerKey('gemini', env)) {
+        try {
+          return {
+            ...(await executeProvider('gemini', 'gemini-3-flash-preview')),
+            fellBack: true,
+          };
+        } catch {
+          // continue
+        }
+      }
       return { ...(await callFreeCloud(payload)), fellBack: true };
     }
     throw err;
