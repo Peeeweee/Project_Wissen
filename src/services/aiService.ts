@@ -487,7 +487,8 @@ export async function askTutor(params: {
 }): Promise<AiCallResult<string>> {
   const { instruction: attitudeInstruction } = getAttitudeConfig(
     params.settings.tutorAttitude,
-    params.settings.customAttitude
+    params.settings.customAttitude,
+    params.settings.allowSpicyBanter
   );
 
   const systemInstruction = `You are Voxa, Wissavox's lively AI companion and study tutor talking directly to ${params.settings.studentName || 'the student'}.
@@ -530,7 +531,8 @@ export async function teachMissedQuestion(params: {
 }): Promise<AiCallResult<string>> {
   const { instruction: attitudeInstruction } = getAttitudeConfig(
     params.settings.tutorAttitude,
-    params.settings.customAttitude
+    params.settings.customAttitude,
+    params.settings.allowSpicyBanter
   );
 
   const chosenText = params.question.options[params.chosenOptionIndex] || 'an incorrect option';

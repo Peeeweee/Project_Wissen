@@ -1,8 +1,61 @@
 import type { VoxaVoiceId } from '../types';
 
-let currentAudio: HTMLAudioElement | null = null;
+let sharedAudio: HTMLAudioElement | null = null;
+let audioUnlocked = false;
 let currentAbort: AbortController | null = null;
 const audioCache = new Map<string, string>();
+
+// Tiny 44-byte silent WAV used to unlock HTMLAudioElement synchronously inside a user click
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+function getSharedAudio(): HTMLAudioElement {
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = 'auto';
+  }
+  return sharedAudio;
+}
+
+/**
+ * Call synchronously inside any click/tap handler (or global first click)
+ * so Brave, Safari, and Chrome allow autoplay after async AI + TTS fetches!
+ */
+export function unlockAudioPlayback(): void {
+  if (typeof window === 'undefined' || audioUnlocked) return;
+  try {
+    const audio = getSharedAudio();
+    audio.src = SILENT_WAV_DATA_URI;
+    audio.volume = 0.01;
+    const p = audio.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.volume = 1;
+        audioUnlocked = true;
+      }).catch(() => {
+        audio.volume = 1;
+      });
+    } else {
+      audio.volume = 1;
+      audioUnlocked = true;
+    }
+  } catch {
+    // ignore
+  }
+}
+
+// Auto-unlock on the user's very first interaction anywhere in the app
+if (typeof window !== 'undefined') {
+  const onceUnlock = () => {
+    unlockAudioPlayback();
+    window.removeEventListener('pointerdown', onceUnlock);
+    window.removeEventListener('keydown', onceUnlock);
+  };
+  window.addEventListener('pointerdown', onceUnlock, { passive: true });
+  window.addEventListener('keydown', onceUnlock, { passive: true });
+}
 
 export function stripMarkdownForSpeech(text: string): string {
   return text
@@ -21,10 +74,12 @@ export function stopSpeaking(): void {
     currentAbort.abort();
     currentAbort = null;
   }
-  if (currentAudio) {
-    currentAudio.pause();
-    currentAudio.currentTime = 0;
-    currentAudio = null;
+  if (sharedAudio) {
+    sharedAudio.onplay = null;
+    sharedAudio.onended = null;
+    sharedAudio.onerror = null;
+    sharedAudio.pause();
+    sharedAudio.currentTime = 0;
   }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
@@ -67,8 +122,8 @@ function speakBrowserFallback(
 }
 
 /**
- * Plays lively, studio-quality expressive neural speech via Gemini Native TTS (/api/ai/tts),
- * with automatic fallback to browser TTS only if offline/unavailable.
+ * Plays lively, studio-quality neural speech via /api/ai/tts using a persistent
+ * pre-unlocked HTMLAudioElement so autoplay works reliably in Brave, Chrome, and Safari.
  */
 export async function speakAsVoxa(
   text: string,
@@ -85,26 +140,20 @@ export async function speakAsVoxa(
   const clean = stripMarkdownForSpeech(text);
   if (!clean) return false;
 
-  const voice = options?.voice || 'Puck';
+  const voice = options?.voice || 'Zephyr';
   const styleDirection = options?.styleDirection || 'warmly and expressively';
-  const cacheKey = `${voice}|${styleDirection}|${clean.slice(0, 400)}`;
+  const cacheKey = `${voice}|${options?.rate ?? 1}|${options?.pitch ?? 1}|${clean.slice(0, 400)}`;
 
-  const playUrl = (url: string) => {
-    const audio = new Audio(url);
-    currentAudio = audio;
+  const playUrl = async (url: string) => {
+    const audio = getSharedAudio();
+    audio.volume = 1;
+    audio.src = url;
     audio.onplay = () => options?.onStart?.();
-    audio.onended = () => {
-      if (currentAudio === audio) currentAudio = null;
-      options?.onEnd?.();
-    };
-    audio.onerror = () => {
-      if (currentAudio === audio) currentAudio = null;
-      options?.onEnd?.();
-    };
-    return audio.play();
+    audio.onended = () => options?.onEnd?.();
+    audio.onerror = () => options?.onEnd?.();
+    await audio.play();
   };
 
-  // Instant replay if already synthesized
   const cached = audioCache.get(cacheKey);
   if (cached) {
     try {
@@ -156,7 +205,11 @@ export async function speakAsVoxa(
     if (err instanceof DOMException && err.name === 'AbortError') {
       return false;
     }
-    // Graceful fallback if neural TTS is temporarily offline
+    // Only fall back to browser speech if the TTS network request itself failed (not autoplay block)
+    if (err instanceof DOMException && err.name === 'NotAllowedError') {
+      options?.onEnd?.();
+      return false;
+    }
     speakBrowserFallback(clean, options);
     return true;
   } finally {
@@ -166,7 +219,6 @@ export async function speakAsVoxa(
 
 /**
  * Transcribes recorded microphone audio using OpenAI Whisper Large v3 Turbo (/api/ai/stt on Groq)
- * for best-in-class accuracy across all browsers (including Brave) & accents.
  */
 export async function transcribeAudioBlob(blob: Blob): Promise<string> {
   const formData = new FormData();

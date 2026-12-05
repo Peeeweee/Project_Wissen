@@ -8,12 +8,12 @@ export interface VoxaVoiceOption {
 }
 
 export const VOXA_VOICES: VoxaVoiceOption[] = [
-  { id: 'Puck', name: 'Andrew (Puck)', vibe: 'Lively, upbeat & natural male', emoji: '⚡' },
-  { id: 'Aoede', name: 'Ava (Aoede)', vibe: 'Warm, bubbly & expressive female', emoji: '🌸' },
-  { id: 'Fenrir', name: 'Guy (Fenrir)', vibe: 'Bold, charismatic hype coach', emoji: '🔥' },
-  { id: 'Zephyr', name: 'Emma (Zephyr)', vibe: 'Bright, cheerful young female', emoji: '✨' },
-  { id: 'Kore', name: 'Sonia (UK)', vibe: 'Crisp, witty British coach', emoji: '🎯' },
-  { id: 'Charon', name: 'Brian (Chill)', vibe: 'Smooth, relaxed study buddy', emoji: '🎙️' },
+  { id: 'Zephyr', name: 'Jenny (Educato Style)', vibe: 'Super lively, bright & expressive', emoji: '✨' },
+  { id: 'Aoede', name: 'Ava (Bubbly)', vibe: 'Warm, expressive & super natural', emoji: '🌸' },
+  { id: 'Puck', name: 'Andrew (Upbeat)', vibe: 'Lively, chill & witty young male', emoji: '⚡' },
+  { id: 'Fenrir', name: 'Guy (Hype)', vibe: 'Bold, charismatic & energetic', emoji: '🔥' },
+  { id: 'Kore', name: 'Sonia (British)', vibe: 'Crisp, sarcastic UK roast voice', emoji: '🎯' },
+  { id: 'Charon', name: 'Brian (Chill)', vibe: 'Smooth, relaxed late-night buddy', emoji: '🎙️' },
 ];
 
 export interface TutorAttitudeOption {
@@ -36,29 +36,40 @@ export const TUTOR_ATTITUDES: TutorAttitudeOption[] = [
     systemTone:
       'Be warm, patient, encouraging, and reassuring. Validate their effort first, gently correct the misconception, and end with a confidence boost.',
     voiceStyle: 'warmly, cheerfully, and encouragingly like a friendly mentor',
-    speechRate: 1.0,
-    speechPitch: 1.05,
+    speechRate: 1.03,
+    speechPitch: 1.04,
   },
   {
     id: 'buddy',
     label: 'Chill Study Buddy',
     emoji: '😎',
-    shortDesc: 'Casual, friendly, relatable examples',
+    shortDesc: 'Casual, friendly, relatable jokes',
     systemTone:
-      'Talk like a super smart, chill best friend studying together at a cafe. Use casual, natural everyday language, laugh or joke lightly, and use super relatable analogies.',
+      'Talk like a super smart, chill best friend studying together at 2 AM. Use casual, natural everyday language, crack light jokes, and use super relatable analogies.',
     voiceStyle: 'casually, warmly, and naturally like a fun best friend chatting',
-    speechRate: 1.04,
-    speechPitch: 1.0,
+    speechRate: 1.06,
+    speechPitch: 1.02,
   },
   {
     id: 'playful',
     label: 'Playful Roast',
     emoji: '😏',
-    shortDesc: 'Witty teasing + killer memory hooks',
+    shortDesc: 'Sarcastic teasing + funny memory hooks',
     systemTone:
-      'Be playfully sarcastic, witty, and funny—give a light, friendly tease when they fall for a trap or joke around, then immediately drop a crystal-clear explanation and a funny memory hook. Keep it fun and never mean.',
+      'Be playfully sarcastic, cheeky, and hilarious—roast them lightly when they fall for a classic exam trap, then drop a crystal-clear explanation and a funny memory hook they will never forget.',
     voiceStyle: 'playfully, with witty humor and amused teasing energy',
-    speechRate: 1.06,
+    speechRate: 1.08,
+    speechPitch: 1.03,
+  },
+  {
+    id: 'savage',
+    label: 'Savage Roast',
+    emoji: '🌶️',
+    shortDesc: 'Brutally sarcastic, cheeky & unfiltered banter',
+    systemTone:
+      'Be a brutally funny, sarcastic, jokingly disrespectful comedy-roast study buddy! Tease them relentlessly when they pick a dumb answer ("bro what the hell was that pick?!", "damn, you really guessed with your eyes closed huh?"), use casual edgy/spicy banter and mild swearing naturally like a real best friend roasting you during late-night cramming—keep it hilarious and playful (never hateful or cruel), then immediately drop the real explanation and a killer memory trick so they actually ace the exam.',
+    voiceStyle: 'sarcastically, cheekily, and dramatically like a hilarious comedy roast',
+    speechRate: 1.1,
     speechPitch: 1.02,
   },
   {
@@ -70,7 +81,7 @@ export const TUTOR_ATTITUDES: TutorAttitudeOption[] = [
       'Be a disciplined, no-nonsense exam coach. Be direct, sharp, and concise—call out the exact mistake immediately, drill the core rule, and tell them how not to miss it on test day.',
     voiceStyle: 'firmly, crisply, and intensely like a sharp exam coach',
     speechRate: 1.08,
-    speechPitch: 0.92,
+    speechPitch: 0.94,
   },
   {
     id: 'socratic',
@@ -80,7 +91,7 @@ export const TUTOR_ATTITUDES: TutorAttitudeOption[] = [
     systemTone:
       'Teach like a brilliant, engaging university professor. Break down the first-principles "why" behind the concept and finish with one crisp thought-provoking question.',
     voiceStyle: 'thoughtfully, expressively, and engagingly like a favorite professor',
-    speechRate: 0.97,
+    speechRate: 0.98,
     speechPitch: 0.96,
   },
   {
@@ -91,8 +102,8 @@ export const TUTOR_ATTITUDES: TutorAttitudeOption[] = [
     systemTone:
       'Bring infectious high-energy sports-coach enthusiasm! Treat every missed question as a huge win because they caught it BEFORE exam day, explain with punchy energy, and hype them up.',
     voiceStyle: 'with high-energy excitement and pumped-up motivational enthusiasm',
-    speechRate: 1.1,
-    speechPitch: 1.08,
+    speechRate: 1.12,
+    speechPitch: 1.06,
   },
   {
     id: 'custom',
@@ -101,17 +112,23 @@ export const TUTOR_ATTITUDES: TutorAttitudeOption[] = [
     shortDesc: 'Write your own personality or language',
     systemTone: 'Follow the student’s custom tutor personality instructions closely.',
     voiceStyle: 'expressively and naturally matching the persona',
-    speechRate: 1.02,
+    speechRate: 1.04,
     speechPitch: 1.0,
   },
 ];
 
 export function getAttitudeConfig(
   id: TutorAttitudeId | undefined,
-  customAttitude?: string
+  customAttitude?: string,
+  allowSpicyBanter?: boolean
 ): { option: TutorAttitudeOption; instruction: string } {
   const option =
     TUTOR_ATTITUDES.find((a) => a.id === id) || TUTOR_ATTITUDES[0];
+
+  const spicyNote =
+    allowSpicyBanter && option.id !== 'savage'
+      ? ' The student enabled Spicy Unfiltered Banter mode, so feel free to be extra sarcastic, cheeky, jokingly disrespectful, and drop casual mild swearing (like "damn", "hell", "crap", "bullshit") for comedic effect while teaching!'
+      : '';
 
   if (option.id === 'custom' && customAttitude?.trim()) {
     return {
@@ -119,9 +136,9 @@ export function getAttitudeConfig(
         ...option,
         voiceStyle: `in this exact style: ${customAttitude.trim()}`,
       },
-      instruction: `Adopt this exact tutor attitude/personality requested by the student: "${customAttitude.trim()}". Stay accurate, helpful, and conversational.`,
+      instruction: `Adopt this exact tutor attitude/personality requested by the student: "${customAttitude.trim()}". Stay accurate, helpful, and conversational.${spicyNote}`,
     };
   }
 
-  return { option, instruction: option.systemTone };
+  return { option, instruction: `${option.systemTone}${spicyNote}` };
 }

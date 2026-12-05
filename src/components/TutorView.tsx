@@ -21,6 +21,7 @@ import {
   speakAsVoxa,
   stopSpeaking,
   transcribeAudioBlob,
+  unlockAudioPlayback,
 } from '../services/speechService';
 import type {
   AppSettings,
@@ -134,6 +135,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
 
   /** High-accuracy Whisper Large v3 Turbo recording via MediaRecorder */
   const toggleWhisperRecording = async (autoSendAfterTranscribe: boolean) => {
+    unlockAudioPlayback();
     setMicError(null);
 
     if (recording && mediaRecorderRef.current) {
@@ -215,6 +217,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
     autoSpeakReply = false,
     materialIdOverride?: string
   ) => {
+    unlockAudioPlayback();
     const content = (textOverride ?? input).trim();
     if (!content || sending) return;
 

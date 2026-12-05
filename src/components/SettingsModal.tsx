@@ -414,6 +414,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                 </button>
               </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-base">🌶️</span>
+                  <div>
+                    <div className="text-xs font-semibold">Spicy / Unfiltered Roast Banter</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Allow sarcastic jokes, playful disrespect &amp; casual swearing
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({
+                      allowSpicyBanter: !settings.allowSpicyBanter,
+                    })
+                  }
+                  className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${
+                    settings.allowSpicyBanter
+                      ? 'bg-rose-600'
+                      : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      settings.allowSpicyBanter ? 'left-5.5' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
           </div>
 

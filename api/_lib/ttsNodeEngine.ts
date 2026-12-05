@@ -10,12 +10,12 @@ export type VoxaVoiceId =
   | 'Charon';
 
 const EDGE_VOICE_MAP: Record<VoxaVoiceId, string> = {
-  Puck: 'en-US-AndrewMultilingualNeural', // Lively, upbeat, warm male
-  Aoede: 'en-US-AvaMultilingualNeural', // Warm, bubbly, expressive female
-  Fenrir: 'en-US-GuyNeural', // Bold, energetic hype coach
-  Zephyr: 'en-US-EmmaMultilingualNeural', // Bright, cheerful young female
-  Kore: 'en-GB-SoniaNeural', // Crisp, confident British coach
-  Charon: 'en-US-BrianMultilingualNeural', // Smooth, chill deep male
+  Zephyr: 'en-US-JennyNeural', // Educato Plumi-style: super lively, bright, energetic!
+  Aoede: 'en-US-AvaMultilingualNeural', // Warm, bubbly, super expressive female
+  Puck: 'en-US-AndrewMultilingualNeural', // Lively, upbeat, natural young male
+  Fenrir: 'en-US-GuyNeural', // Bold, charismatic hype coach
+  Kore: 'en-GB-SoniaNeural', // Crisp, sarcastic British coach
+  Charon: 'en-US-BrianMultilingualNeural', // Smooth, chill study buddy
 };
 
 const ORPHEUS_VOICE_MAP: Record<VoxaVoiceId, string> = {

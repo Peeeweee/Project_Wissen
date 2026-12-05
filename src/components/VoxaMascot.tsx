@@ -42,6 +42,12 @@ export const VoxaMascot: React.FC<VoxaMascotProps> = ({
       cheek: '#F472B6',
       accent: '#FACC15',
     },
+    savage: {
+      main: '#E11D48',
+      light: '#FB7185',
+      cheek: '#FDE047',
+      accent: '#FACC15',
+    },
     strict: {
       main: '#334155',
       light: '#475569',

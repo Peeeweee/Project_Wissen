@@ -116,9 +116,10 @@ export interface AiModelOption {
 
 export type TutorAttitudeId =
   | 'encouraging'
-  | 'strict'
   | 'buddy'
   | 'playful'
+  | 'savage'
+  | 'strict'
   | 'socratic'
   | 'hype'
   | 'custom';
@@ -142,6 +143,7 @@ export interface AppSettings {
   darkMode: boolean;
   voiceEnabled: boolean;
   autoSpeakOnMiss: boolean;
+  allowSpicyBanter: boolean;
   voxaVoice: VoxaVoiceId;
   tutorAttitude: TutorAttitudeId;
   customAttitude: string;

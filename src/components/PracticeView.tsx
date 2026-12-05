@@ -21,7 +21,11 @@ import {
 } from 'lucide-react';
 import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
 import { generateQuizQuestions, teachMissedQuestion } from '../services/aiService';
-import { speakAsVoxa, stopSpeaking } from '../services/speechService';
+import {
+  speakAsVoxa,
+  stopSpeaking,
+  unlockAudioPlayback,
+} from '../services/speechService';
 import { VoxaMascot } from './VoxaMascot';
 import type {
   AppSettings,
@@ -208,6 +212,8 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   };
 
   const handleSelectAnswer = (q: QuizQuestion, idx: number) => {
+    // Synchronously unlock HTMLAudioElement inside click gesture so Brave/Safari autoplays!
+    unlockAudioPlayback();
     setAnswers((prev) => ({ ...prev, [currentIdx]: idx }));
     if (mode === 'practice' && idx !== q.correctIndex) {
       void triggerMissedCoaching(q, idx);
