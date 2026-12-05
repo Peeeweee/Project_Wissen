@@ -122,6 +122,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
   // Live Voxa Missed-Answer Teaching Coach state
   const [coachMessages, setCoachMessages] = useState<Record<string, string>>({});
+  const [lastBanterSpoken, setLastBanterSpoken] = useState<Record<string, string>>({});
   const [coachLoading, setCoachLoading] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
@@ -253,18 +254,45 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         followUpQuestion: followUp,
         previousCoaching: coachMessages[q.id],
       });
-      setCoachMessages((prev) => ({ ...prev, [q.id]: res.data }));
-      if (settings.voiceEnabled && (settings.autoSpeakOnMiss ?? true)) {
-        speakCoaching(res.data);
+
+      const willSpeak = settings.voiceEnabled && (settings.autoSpeakOnMiss ?? true);
+      if (willSpeak) {
+        // Sync text reveal with voice start so text & voice hit at the exact same instant!
+        let revealed = false;
+        const reveal = () => {
+          if (revealed) return;
+          revealed = true;
+          setCoachMessages((prev) => ({ ...prev, [q.id]: res.data }));
+          setCoachLoading(false);
+        };
+        void speakAsVoxa(res.data, {
+          voice: settings.voxaVoice || 'Zephyr',
+          styleDirection: currentAttitude.option.voiceStyle,
+          rate: currentAttitude.option.speechRate,
+          pitch: currentAttitude.option.speechPitch,
+          kaggleTtsUrl: settings.kaggleTtsUrl || undefined,
+          onStart: () => {
+            reveal();
+            setIsSpeaking(true);
+          },
+          onAudioLevel: (lvl) => setAudioLevel(lvl),
+          onEnd: () => {
+            reveal();
+            setIsSpeaking(false);
+            setAudioLevel(0);
+          },
+        });
+      } else {
+        setCoachMessages((prev) => ({ ...prev, [q.id]: res.data }));
+        setCoachLoading(false);
       }
     } catch {
       const fallback = q.explanation;
       setCoachMessages((prev) => ({ ...prev, [q.id]: fallback }));
+      setCoachLoading(false);
       if (settings.voiceEnabled && (settings.autoSpeakOnMiss ?? true)) {
         speakCoaching(fallback);
       }
-    } finally {
-      setCoachLoading(false);
     }
   };
 
@@ -311,6 +339,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           }
           setFollowUpInput('');
           if (spoken) {
+            setLastBanterSpoken((prev) => ({ ...prev, [q.id]: spoken }));
             void triggerMissedCoaching(q, chosenIdx, spoken);
           }
         },
@@ -330,6 +359,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     const text = followUpInput.trim();
     if (!text || coachLoading) return;
     setFollowUpInput('');
+    setLastBanterSpoken((prev) => ({ ...prev, [q.id]: text }));
     void triggerMissedCoaching(q, chosenIdx, text);
   };
 
@@ -1073,6 +1103,12 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                   </button>
                 )}
               </div>
+
+              {lastBanterSpoken[q.id] && (
+                <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-300 bg-white/70 dark:bg-slate-800/70 px-3 py-1.5 rounded-xl border border-indigo-200/70 dark:border-indigo-700/50">
+                  🎙️ You said: &ldquo;{lastBanterSpoken[q.id]}&rdquo;
+                </div>
+              )}
 
               {coachLoading ? (
                 <div className="flex items-center gap-2.5 text-sm font-medium text-indigo-700 dark:text-indigo-300 py-2">

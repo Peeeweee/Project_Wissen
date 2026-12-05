@@ -83,6 +83,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
   onClearInitialIntent,
 }) => {
   const [viewMode, setViewMode] = useState<'voice' | 'feynman' | 'chat'>('voice');
+  const [justTalkMode, setJustTalkMode] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [selectedMaterialId, setSelectedMaterialId] = useState(
@@ -341,7 +342,8 @@ export const TutorView: React.FC<TutorViewProps> = ({
         userMessage: content,
         examName,
         weakTopics: weakAreas.filter((w) => w.accuracy < 75).map((w) => w.topic),
-        materialContext: mat?.content,
+        materialContext: justTalkMode ? undefined : mat?.content,
+        casualHangout: justTalkMode,
       });
 
       const aiMs = Math.round(performance.now() - aiStart);
@@ -352,10 +354,17 @@ export const TutorView: React.FC<TutorViewProps> = ({
         content: res.data,
         timestamp: new Date().toISOString(),
       };
-      onAppendMessages([assistantMsg]);
 
       if ((autoSpeakReply || viewModeRef.current === 'voice') && voiceEnabled) {
         const ttsStart = performance.now();
+        let revealed = false;
+        const revealMessage = () => {
+          if (revealed) return;
+          revealed = true;
+          onAppendMessages([assistantMsg]);
+          setSending(false);
+        };
+
         void speakAsVoxa(assistantMsg.content, {
           voice: settings.voxaVoice || 'Zephyr',
           styleDirection: currentAttitude.option.voiceStyle,
@@ -364,6 +373,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
           kaggleTtsUrl: settings.kaggleTtsUrl || undefined,
           onStart: () => {
             const ttsMs = Math.round(performance.now() - ttsStart);
+            revealMessage();
             setSpeakingId(assistantMsg.id);
             const sttLabel =
               sttMs !== undefined ? `STT ${(sttMs / 1000).toFixed(1)}s • ` : '';
@@ -373,6 +383,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
           },
           onAudioLevel: (lvl) => setAudioLevel(lvl),
           onEnd: () => {
+            revealMessage();
             setSpeakingId(null);
             setAudioLevel(0);
             if (handsFreeActiveRef.current && viewModeRef.current === 'voice') {
@@ -384,7 +395,9 @@ export const TutorView: React.FC<TutorViewProps> = ({
             }
           },
         });
+        return;
       } else {
+        onAppendMessages([assistantMsg]);
         setSpeedStats(`⚡ AI ${(aiMs / 1000).toFixed(1)}s`);
       }
     } catch {
@@ -678,8 +691,22 @@ export const TutorView: React.FC<TutorViewProps> = ({
         <div
           className={`rounded-3xl border-2 p-6 sm:p-8 flex flex-col items-center text-center space-y-6 ${cardClass}`}
         >
-          {/* Hands-Free Auto-Listen Toggle Pill */}
-          <div className="flex items-center gap-2">
+          {/* Mode Pills: Just Talk (Hangout) + Hands-Free Auto-Listen */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setJustTalkMode((m) => !m)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border flex items-center gap-1.5 transition-all ${
+                justTalkMode
+                  ? 'bg-fuchsia-50 border-fuchsia-300 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:border-fuchsia-500/40 dark:text-fuchsia-300'
+                  : darkMode
+                  ? 'bg-slate-800 border-slate-700 text-slate-300 hover:border-fuchsia-500'
+                  : 'bg-stone-100 border-stone-200 text-slate-600 hover:border-fuchsia-300'
+              }`}
+            >
+              <span>{justTalkMode ? '☕ Just Talk Mode: ON (No Exam Nagging!)' : '📚 Study Coach Mode • Switch to ☕ Just Talk'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -699,7 +726,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
               }`}
             >
               <Radio className="w-3.5 h-3.5" />
-              Hands-Free Auto-Listen: {handsFree ? 'ON' : 'OFF'}
+              Hands-Free: {handsFree ? 'ON' : 'OFF'}
             </button>
           </div>
 

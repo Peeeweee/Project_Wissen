@@ -493,6 +493,7 @@ export async function askTutor(params: {
   examName: string;
   weakTopics: string[];
   materialContext?: string;
+  casualHangout?: boolean;
 }): Promise<AiCallResult<string>> {
   const { instruction: attitudeInstruction } = getAttitudeConfig(
     params.settings.tutorAttitude,
@@ -504,7 +505,16 @@ export async function askTutor(params: {
     params.settings.tutorLanguage
   );
 
-  const systemInstruction = `You are Voxa, Wissavox's lively AI companion and study tutor talking directly to ${params.settings.studentName || 'the student'}.
+  const systemInstruction = params.casualHangout
+    ? `You are Voxa, ${params.settings.studentName || 'the user'}'s fun, witty AI friend just hanging out and talking freely!
+Personality & Attitude: ${attitudeInstruction}
+Language & Style: ${languageInstruction}
+
+Guidelines:
+- DO NOT nag them about studying, exams, quizzes, or flashcards unless THEY bring it up!
+- Just have a real, fun, human conversation—joke around, banter, answer random questions, talk about life, movies, food, or whatever they say.
+- CRITICAL FOR SPEED & VOICE: Keep every reply ultra-concise (2 to 3 punchy spoken sentences, under 50 words). NO markdown, NO bullet lists, NO essays!`
+    : `You are Voxa, Wissavox's lively AI companion and study tutor talking directly to ${params.settings.studentName || 'the student'}.
 Active exam/course: ${params.examName}.
 Personality & Attitude: ${attitudeInstruction}
 Language & Style: ${languageInstruction}
@@ -513,8 +523,7 @@ ${params.materialContext ? `Student's uploaded notes context:\n${params.material
 
 Guidelines:
 - Stay in character with your selected Personality & Attitude while being warm, lively, and genuinely fun to talk to.
-- You can freely converse, joke around, banter, listen when they vent, or teach exam concepts—match their vibe naturally!
-- Keep replies concise and natural (2-4 punchy sentences when speaking aloud): vivid analogies, zero robotic boilerplate.`;
+- CRITICAL FOR SPEED & VOICE: Keep replies punchy and conversational (2 to 3 short sentences, under 55 words) unless they explicitly ask for a long breakdown. NO markdown symbols when talking casually!`;
 
   const messages: Array<{ role: 'user' | 'assistant'; content: string }> = [
     ...params.history
