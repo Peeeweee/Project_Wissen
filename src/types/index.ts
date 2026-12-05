@@ -1,10 +1,4 @@
-export type NavTab =
-  | 'dashboard'
-  | 'plan'
-  | 'practice'
-  | 'flashcards'
-  | 'tutor'
-  | 'materials';
+export type NavTab = 'journey' | 'review' | 'tutor';
 
 export interface StudyTask {
   id: string;
@@ -144,4 +138,5 @@ export interface AppSettings {
   customAttitude: string;
   studentName: string;
   activeExam: string;
+  hasOnboarded: boolean;
 }

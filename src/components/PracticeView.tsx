@@ -22,6 +22,7 @@ import {
 import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
 import { generateQuizQuestions, teachMissedQuestion } from '../services/aiService';
 import { speakAsVoxa, stopSpeaking } from '../services/speechService';
+import { VoxaMascot } from './VoxaMascot';
 import type {
   AppSettings,
   Flashcard,
@@ -31,12 +32,21 @@ import type {
   TutorAttitudeId,
 } from '../types';
 
+export interface ActiveLessonLaunch {
+  dayId?: string;
+  taskId?: string;
+  topic: string;
+  title: string;
+  mode: 'practice' | 'mock';
+}
+
 interface PracticeViewProps {
   examName: string;
   settings: AppSettings;
   questionBank: QuizQuestion[];
   attempts: QuizAttempt[];
   materials: StudyMaterial[];
+  launchLesson?: ActiveLessonLaunch | null;
   initialTopic?: string;
   initialMaterialId?: string;
   darkMode: boolean;
@@ -46,6 +56,8 @@ interface PracticeViewProps {
     attempt: QuizAttempt,
     results: Array<{ topic: string; correct: boolean }>
   ) => void;
+  onCompleteLessonNode?: (dayId: string, taskId: string) => void;
+  onExitToJourney?: () => void;
   onAddFlashcards: (cards: Flashcard[]) => void;
   onAskTutor: (prompt: string) => void;
   onClearInitialIntent: () => void;
@@ -59,12 +71,15 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   questionBank,
   attempts,
   materials,
+  launchLesson,
   initialTopic,
   initialMaterialId,
   darkMode,
   onUpdateSettings,
   onAddQuestions,
   onRecordAttempt,
+  onCompleteLessonNode,
+  onExitToJourney,
   onAddFlashcards,
   onAskTutor,
   onClearInitialIntent,
@@ -102,6 +117,49 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   useEffect(() => {
     return () => stopSpeaking();
   }, []);
+
+  // Auto-launch when triggered directly from a Journey node or Boss Exam
+  useEffect(() => {
+    if (!launchLesson) return;
+    let cancelled = false;
+
+    const runLaunch = async () => {
+      setLoading(true);
+      setError(null);
+      setTopicInput(launchLesson.topic);
+      setMode(launchLesson.mode);
+
+      try {
+        const res = await generateQuizQuestions({
+          settings,
+          examName,
+          topic: launchLesson.topic,
+          difficulty: launchLesson.mode === 'mock' ? 'hard' : 'adaptive',
+          count: launchLesson.mode === 'mock' ? 8 : 5,
+          materialContext: materials[0]?.content,
+        });
+        if (!cancelled && res.data.length > 0) {
+          onAddQuestions(res.data);
+          startSession(res.data, launchLesson.mode);
+        }
+      } catch {
+        if (!cancelled && questionBank.length > 0) {
+          const fallback = [...questionBank]
+            .sort(() => Math.random() - 0.5)
+            .slice(0, 5);
+          startSession(fallback, launchLesson.mode);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void runLaunch();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchLesson]);
 
   const currentAttitude = getAttitudeConfig(
     settings.tutorAttitude,
@@ -300,6 +358,10 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       results
     );
 
+    if (launchLesson?.dayId && launchLesson?.taskId && onCompleteLessonNode) {
+      onCompleteLessonNode(launchLesson.dayId, launchLesson.taskId);
+    }
+
     setPhase('summary');
   };
 
@@ -326,6 +388,32 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     const s = safe % 60;
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
+
+  /* ---------------- LOADING DIRECT LESSON LAUNCH ---------------- */
+  if (phase === 'lobby' && launchLesson && loading) {
+    return (
+      <div className="max-w-lg mx-auto py-16 text-center space-y-5">
+        <VoxaMascot
+          mood="thinking"
+          attitude={settings.tutorAttitude}
+          size="lg"
+          className="mx-auto"
+        />
+        <div className="space-y-1.5">
+          <h2 className="font-display font-extrabold text-2xl">
+            Preparing your lesson...
+          </h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Voxa is crafting fresh questions for{' '}
+            <span className="font-bold text-indigo-600 dark:text-indigo-400">
+              {launchLesson.title}
+            </span>
+          </p>
+        </div>
+        <Loader2 className="w-6 h-6 animate-spin text-indigo-600 mx-auto" />
+      </div>
+    );
+  }
 
   /* ---------------- LOBBY ---------------- */
   if (phase === 'lobby') {
@@ -791,18 +879,20 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-base shadow-xs ${
+                <div className="flex items-center gap-3">
+                  <VoxaMascot
+                    mood={
                       selectedOption === q.correctIndex
-                        ? 'bg-emerald-500/15'
-                        : 'bg-indigo-600 text-white'
-                    }`}
-                  >
-                    {selectedOption === q.correctIndex
-                      ? '✅'
-                      : currentAttitude.option.emoji}
-                  </div>
+                        ? 'celebrate'
+                        : isSpeaking
+                        ? 'speaking'
+                        : coachLoading
+                        ? 'thinking'
+                        : 'oops'
+                    }
+                    attitude={settings.tutorAttitude}
+                    size="sm"
+                  />
                   <div>
                     <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-2">
                       <span>
@@ -810,13 +900,6 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                           ? 'Spot On! Voxa Explanation'
                           : `Voxa is Teaching You • ${currentAttitude.option.label}`}
                       </span>
-                      {isSpeaking && (
-                        <span className="inline-flex items-center gap-0.5 text-indigo-600 dark:text-indigo-400">
-                          <span className="w-1 h-3 bg-current rounded-full animate-pulse" />
-                          <span className="w-1 h-4 bg-current rounded-full animate-pulse" />
-                          <span className="w-1 h-2.5 bg-current rounded-full animate-pulse" />
-                        </span>
-                      )}
                     </div>
                   </div>
                 </div>
@@ -923,10 +1006,15 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         {/* Footer Controls */}
         <div className="flex items-center justify-between gap-3">
           <button
-            onClick={() => setPhase('lobby')}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+            onClick={() => {
+              stopSpeaking();
+              setIsSpeaking(false);
+              if (onExitToJourney) onExitToJourney();
+              else setPhase('lobby');
+            }}
+            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
           >
-            Exit Session
+            ← Back to Journey
           </button>
 
           <div className="flex items-center gap-2">
@@ -1013,11 +1101,14 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
             </button>
           )}
           <button
-            onClick={() => setPhase('lobby')}
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs flex items-center gap-1.5"
+            onClick={() => {
+              if (onExitToJourney) onExitToJourney();
+              else setPhase('lobby');
+            }}
+            className="btn-3d px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 border-b-4 border-indigo-800 text-white font-display font-extrabold text-sm flex items-center gap-1.5"
           >
             <RotateCcw className="w-4 h-4" />
-            New Session
+            {onExitToJourney ? 'Back to Journey' : 'New Session'}
           </button>
         </div>
       </div>

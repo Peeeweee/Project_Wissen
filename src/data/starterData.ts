@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customAttitude: '',
   studentName: 'Scholar',
   activeExam: 'General Biology & Human Physiology',
+  hasOnboarded: false,
 };
 
 export const STARTER_STUDY_PLAN: StudyPlan = {

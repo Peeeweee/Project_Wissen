@@ -9,11 +9,21 @@
 
   body {
     font-family: var(--font-sans);
+    background-color: #FFFBF5;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
   }
+}
+
+/* Chunky tactile 3D pressable button feel */
+.btn-3d {
+  transition: transform 0.1s ease, box-shadow 0.1s ease, border-bottom-width 0.1s ease;
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translateY(3px);
 }
 
 /* 3D Flashcard Flip */
@@ -53,11 +63,35 @@
   background: rgba(148, 163, 184, 0.6);
 }
 
-@keyframes floatSlow {
+@keyframes floatGentle {
   0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-4px); }
+  50% { transform: translateY(-6px); }
 }
 
-.animate-float-slow {
-  animation: floatSlow 3.5s ease-in-out infinite;
+@keyframes bouncePrompt {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes talkBar {
+  0%, 100% { transform: scaleY(0.4); }
+  50% { transform: scaleY(1.1); }
+}
+
+.animate-float-gentle {
+  animation: floatGentle 3.2s ease-in-out infinite;
+}
+
+.animate-bounce-prompt {
+  animation: bouncePrompt 1.8s ease-in-out infinite;
+}
+
+.animate-talk-1 {
+  animation: talkBar 0.55s ease-in-out infinite;
+}
+.animate-talk-2 {
+  animation: talkBar 0.55s ease-in-out 0.15s infinite;
+}
+.animate-talk-3 {
+  animation: talkBar 0.55s ease-in-out 0.3s infinite;
 }

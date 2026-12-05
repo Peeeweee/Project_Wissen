@@ -14,6 +14,7 @@ import {
 import { getAttitudeConfig, TUTOR_ATTITUDES } from '../data/tutorAttitudes';
 import { askTutor } from '../services/aiService';
 import { speakAsVoxa, stopSpeaking } from '../services/speechService';
+import { VoxaMascot } from './VoxaMascot';
 import type {
   AppSettings,
   ChatMessage,
@@ -286,15 +287,17 @@ export const TutorView: React.FC<TutorViewProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-fuchsia-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
-            <BrainCircuit className="w-6 h-6" />
-          </div>
+          <VoxaMascot
+            mood={sending ? 'thinking' : speakingId ? 'speaking' : 'happy'}
+            attitude={settings.tutorAttitude}
+            size="sm"
+          />
           <div>
             <h1 className="font-display font-extrabold text-xl sm:text-2xl tracking-tight">
               Voxa AI Tutor
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              1-on-1 explanations, voice recaps & exam coaching for {examName}
+              {currentAttitude.option.emoji} {currentAttitude.option.label} • {examName}
             </p>
           </div>
         </div>
