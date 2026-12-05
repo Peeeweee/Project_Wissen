@@ -1,0 +1,445 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Cpu,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Loader2,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Volume2,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { ADMIN_PROVIDERS, AI_MODEL_CATALOG } from '../data/aiModels';
+import { fetchServerAiStatus, testAiConnection } from '../services/aiService';
+import type { AiProviderId, AppSettings } from '../types';
+
+interface SettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+  settings: AppSettings;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onResetData: () => void;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  open,
+  onClose,
+  settings,
+  onUpdateSettings,
+  onResetData,
+}) => {
+  const [selectedProvider, setSelectedProvider] = useState<AiProviderId>(
+    settings.aiProvider || 'auto'
+  );
+  const [selectedModel, setSelectedModel] = useState<string>(
+    settings.aiModel || 'auto'
+  );
+  const [studentName, setStudentName] = useState(settings.studentName);
+  const [ollamaUrl, setOllamaUrl] = useState(
+    settings.ollamaUrl || 'http://localhost:11434'
+  );
+  const [adminKeys, setAdminKeys] = useState<Record<string, string>>({
+    ...(settings.adminKeys || {}),
+    ...(settings.geminiApiKey && !settings.adminKeys?.gemini
+      ? { gemini: settings.geminiApiKey }
+      : {}),
+  });
+  const [showAdmin, setShowAdmin] = useState(false);
+  const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
+  const [serverProviders, setServerProviders] = useState<Record<string, boolean>>({
+    'free-cloud': true,
+  });
+
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setSelectedProvider(settings.aiProvider || 'auto');
+    setSelectedModel(settings.aiModel || 'auto');
+    setStudentName(settings.studentName);
+    setTestResult(null);
+    void fetchServerAiStatus().then((st) => {
+      if (st.serverProviders) setServerProviders(st.serverProviders);
+    });
+    // Only reset modal draft when opened, not when saving/testing updates settings
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  if (!open) return null;
+
+  const buildDraftSettings = (): AppSettings => ({
+    ...settings,
+    aiProvider: selectedProvider,
+    aiModel: selectedModel,
+    studentName: studentName.trim() || 'Scholar',
+    ollamaUrl: ollamaUrl.trim() || 'http://localhost:11434',
+    adminKeys,
+    geminiApiKey: adminKeys.gemini || '',
+  });
+
+  const handleSave = () => {
+    onUpdateSettings(buildDraftSettings());
+    onClose();
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    const draft = buildDraftSettings();
+    const res = await testAiConnection(draft);
+    setTestResult(res);
+    if (res.ok) {
+      onUpdateSettings(draft);
+    }
+    setTesting(false);
+  };
+
+  const inputClass = settings.darkMode
+    ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
+    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI Brain & Preferences"
+        className={`w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden ${
+          settings.darkMode
+            ? 'bg-slate-900 border-slate-800 text-slate-100'
+            : 'bg-white border-slate-200 text-slate-900'
+        }`}
+      >
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display font-bold text-base">
+                Choose Your AI Brain & Preferences
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Wissavox AI works out of the box — no API keys needed to start studying.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close settings"
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 space-y-5 max-h-[74vh] overflow-y-auto">
+          {/* Friendly AI Model Picker */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-semibold flex items-center gap-1.5">
+                <Cpu className="w-4 h-4 text-indigo-500" />
+                AI Study Engine
+              </label>
+              <button
+                type="button"
+                onClick={handleTest}
+                disabled={testing}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 transition-colors"
+              >
+                {testing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Test AI Now
+              </button>
+            </div>
+
+            {testResult && (
+              <div
+                className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 ${
+                  testResult.ok
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                }`}
+              >
+                {testResult.ok ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <XCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{testResult.message}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {AI_MODEL_CATALOG.map((item) => {
+                const isSelected =
+                  selectedProvider === item.provider && selectedModel === item.id;
+                const isDirectReady =
+                  item.provider === 'auto' ||
+                  item.provider === 'free-cloud' ||
+                  item.provider === 'ollama' ||
+                  Boolean(serverProviders[item.provider]) ||
+                  Boolean(adminKeys[item.provider]?.trim());
+
+                return (
+                  <button
+                    key={`${item.provider}-${item.id}`}
+                    type="button"
+                    onClick={() => {
+                      setSelectedProvider(item.provider);
+                      setSelectedModel(item.id);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition-all relative ${
+                      isSelected
+                        ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-500/15 ring-1 ring-indigo-600'
+                        : settings.darkMode
+                        ? 'border-slate-800 bg-slate-800/40 hover:border-slate-700'
+                        : 'border-slate-200 bg-white hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-bold leading-snug">
+                        {item.name}
+                      </span>
+                      {item.badge && (
+                        <span
+                          className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            item.badge === 'Gemini 3'
+                              ? 'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300'
+                              : item.provider === 'auto' || item.provider === 'free-cloud'
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                      {item.tagline}
+                    </p>
+                    <div className="mt-2 flex items-center justify-between text-[10px] font-semibold">
+                      <span
+                        className={
+                          isDirectReady
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-400'
+                        }
+                      >
+                        {isDirectReady ? '● Ready' : '○ Auto-routed via Instant AI'}
+                      </span>
+                      {isSelected && (
+                        <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <hr className="border-slate-200 dark:border-slate-800" />
+
+          {/* Student Profile & Voice */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+            <div>
+              <label className="block text-xs font-semibold mb-1.5">Your Name</label>
+              <input
+                type="text"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                placeholder="e.g., Paulo"
+                className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputClass}`}
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-4 sm:pt-5">
+              <div className="flex items-center gap-2.5">
+                <Volume2 className="w-4 h-4 text-indigo-500" />
+                <div>
+                  <div className="text-xs font-semibold">Voice Audio Tutor</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Spoken explanations & recaps
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ voiceEnabled: !settings.voiceEnabled })
+                }
+                className={`w-11 h-6 rounded-full transition-colors relative ${
+                  settings.voiceEnabled
+                    ? 'bg-indigo-600'
+                    : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                    settings.voiceEnabled ? 'left-5.5' : 'left-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* Collapsible Admin / App Owner Section (Hidden from regular students by default) */}
+          <div
+            className={`rounded-xl border overflow-hidden ${
+              settings.darkMode ? 'border-slate-800' : 'border-slate-200'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowAdmin((s) => !s)}
+              className={`w-full px-4 py-3 flex items-center justify-between text-left text-xs font-semibold transition-colors ${
+                settings.darkMode
+                  ? 'bg-slate-800/60 hover:bg-slate-800 text-slate-300'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-indigo-500" />
+                App Owner / Advanced Provider Keys (Optional — Students don&apos;t need this)
+              </span>
+              {showAdmin ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+
+            {showAdmin && (
+              <div className="p-4 space-y-3.5 text-xs">
+                <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+                  For seamless deployment, put your provider keys once inside the server{' '}
+                  <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
+                    .env
+                  </code>{' '}
+                  file so every student gets Gemini 3, GPT-4o, Claude, or Groq automatically. You can also test keys below:
+                </p>
+
+                {ADMIN_PROVIDERS.map((prov) => {
+                  const hasServer = Boolean(serverProviders[prov.id]);
+                  return (
+                    <div key={prov.id} className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="font-semibold flex items-center gap-2">
+                          <span>{prov.label}</span>
+                          {hasServer && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                              Configured in .env
+                            </span>
+                          )}
+                        </label>
+                        <a
+                          href={prov.keyUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
+                        >
+                          Get key <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={visibleKeys[prov.id] ? 'text' : 'password'}
+                          value={adminKeys[prov.id] || ''}
+                          onChange={(e) =>
+                            setAdminKeys((prev) => ({
+                              ...prev,
+                              [prov.id]: e.target.value,
+                            }))
+                          }
+                          placeholder={
+                            hasServer
+                              ? 'Using server .env key (leave blank)'
+                              : prov.placeholder
+                          }
+                          className={`w-full pr-9 pl-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputClass}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleKeys((prev) => ({
+                              ...prev,
+                              [prov.id]: !prev[prov.id],
+                            }))
+                          }
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        >
+                          {visibleKeys[prov.id] ? (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="space-y-1 pt-1">
+                  <label className="font-semibold block">Local Ollama URL</label>
+                  <input
+                    type="text"
+                    value={ollamaUrl}
+                    onChange={(e) => setOllamaUrl(e.target.value)}
+                    placeholder="http://localhost:11434"
+                    className={`w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputClass}`}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm('Reset all local progress and restore starter data?')) {
+                onResetData();
+                onClose();
+              }
+            }}
+            className="text-xs font-medium text-slate-500 hover:text-rose-600 flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Reset Progress
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              className="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
+            >
+              Save Changes
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
