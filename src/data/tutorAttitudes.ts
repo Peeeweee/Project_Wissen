@@ -8,12 +8,13 @@ export interface VoxaVoiceOption {
 }
 
 export const VOXA_VOICES: VoxaVoiceOption[] = [
-  { id: 'Zephyr', name: 'Jenny (Educato US)', vibe: 'Super lively, bright & expressive', emoji: '✨' },
-  { id: 'Blessica', name: 'Ava HD (Taglish)', vibe: 'Natural Multilingual HD — smooth Taglish female', emoji: '🇵🇭' },
-  { id: 'Angelo', name: 'Andrew HD (Taglish)', vibe: 'Natural Multilingual HD — smooth Taglish male', emoji: '🇵🇭' },
-  { id: 'Aoede', name: 'Emma HD (Bubbly)', vibe: 'Warm, bubbly Multilingual HD female', emoji: '🌸' },
-  { id: 'Puck', name: 'Brian HD (Chill)', vibe: 'Smooth, witty late-night study buddy', emoji: '⚡' },
-  { id: 'Fenrir', name: 'Guy (Hype)', vibe: 'Bold, charismatic hype coach', emoji: '🔥' },
+  { id: 'Rosa', name: 'Rosa (PH Taglish)', vibe: 'Authentic Pinay Manila accent — smooth Taglish female', emoji: '🇵🇭' },
+  { id: 'James', name: 'James (PH Taglish)', vibe: 'Authentic Pinoy Manila accent — smooth Taglish male', emoji: '🇵🇭' },
+  { id: 'Angelo', name: 'Angelo (Native Tagalog)', vibe: 'Fast, real Filipino/Tagalog male pronunciation', emoji: '🇵🇭' },
+  { id: 'Blessica', name: 'Blessica (Native Tagalog)', vibe: 'Real Filipino/Tagalog female pronunciation', emoji: '🇵🇭' },
+  { id: 'Zephyr', name: 'Jenny (US Fast)', vibe: 'Ultra-fast (~660ms), bright & expressive US female', emoji: '✨' },
+  { id: 'Aoede', name: 'Aria (US Expressive)', vibe: 'Warm, lively conversational US female', emoji: '🌸' },
+  { id: 'Fenrir', name: 'Eric (US Coach)', vibe: 'Crisp, upbeat US male study coach', emoji: '🔥' },
   { id: 'Kore', name: 'Sonia (British)', vibe: 'Crisp, sarcastic UK roast voice', emoji: '🇬🇧' },
   { id: 'Natasha', name: 'Natasha (Aussie)', vibe: 'Fun, relaxed Australian buddy', emoji: '🇦🇺' },
 ];

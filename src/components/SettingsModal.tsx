@@ -357,12 +357,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   onClick={() => {
                     setTutorLanguage(l.id);
-                    if (
-                      (l.id === 'taglish' || l.id === 'tagalog' || l.id === 'conyo') &&
-                      voxaVoice !== 'Blessica' &&
-                      voxaVoice !== 'Angelo'
-                    ) {
-                      setVoxaVoice('Blessica');
+                    const isPhVoice =
+                      voxaVoice === 'Rosa' ||
+                      voxaVoice === 'James' ||
+                      voxaVoice === 'Angelo' ||
+                      voxaVoice === 'Blessica';
+                    if ((l.id === 'taglish' || l.id === 'conyo') && !isPhVoice) {
+                      setVoxaVoice('James');
+                    } else if (l.id === 'tagalog' && voxaVoice !== 'Angelo' && voxaVoice !== 'Blessica') {
+                      setVoxaVoice('Angelo');
                     }
                   }}
                   className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${

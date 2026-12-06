@@ -2,9 +2,11 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { getServerKey } from './aiEngine.js';
 
 export type VoxaVoiceId =
-  | 'Zephyr'
+  | 'Rosa'
+  | 'James'
   | 'Blessica'
   | 'Angelo'
+  | 'Zephyr'
   | 'Aoede'
   | 'Puck'
   | 'Fenrir'
@@ -12,19 +14,25 @@ export type VoxaVoiceId =
   | 'Natasha';
 
 const EDGE_VOICE_MAP: Record<VoxaVoiceId, string> = {
-  Zephyr: 'en-US-JennyNeural',      // ~660ms ultra-fast, warm & lively
-  Blessica: 'en-US-AriaNeural',     // ~950ms expressive & conversational
-  Angelo: 'en-US-EricNeural',       // ~800ms crisp, upbeat young male
-  Aoede: 'en-AU-NatashaNeural',     // ~780ms bubbly, friendly female
-  Puck: 'en-US-GuyNeural',          // ~1100ms witty, relaxed male
-  Fenrir: 'en-US-EricNeural',       // ~800ms energetic coach
+  Rosa: 'en-PH-RosaNeural',         // Authentic Philippine English / Taglish female
+  James: 'en-PH-JamesNeural',       // Authentic Philippine English / Taglish male
+  Angelo: 'fil-PH-AngeloNeural',    // Native Filipino/Tagalog male (~1.5s)
+  Blessica: 'fil-PH-BlessicaNeural', // Native Filipino/Tagalog female
+  Zephyr: 'en-US-JennyNeural',      // ~660ms ultra-fast, warm & lively US female
+  Aoede: 'en-US-AriaNeural',        // ~950ms expressive US female
+  Puck: 'en-US-GuyNeural',          // witty, relaxed US male
+  Fenrir: 'en-US-EricNeural',       // ~800ms energetic US male
   Kore: 'en-GB-SoniaNeural',        // crisp British female
   Natasha: 'en-AU-NatashaNeural',   // ~780ms breezy Australian female
 };
 
+const PH_VOICES = new Set<VoxaVoiceId>(['Rosa', 'James', 'Angelo', 'Blessica']);
+
 const ORPHEUS_VOICE_MAP: Record<VoxaVoiceId, string> = {
+  Rosa: 'tara',
+  James: 'leo',
   Zephyr: 'tara', // Super lively, expressive female
-  Blessica: 'mia', // Warm, expressive multilingual-friendly female
+  Blessica: 'mia', // Warm, expressive female
   Angelo: 'leo', // Upbeat, natural young male
   Aoede: 'zoe', // Bubbly, cheerful female
   Puck: 'zac', // Chill, witty male
@@ -160,13 +168,15 @@ export async function synthesizeBestNeuralSpeech(params: {
     }
   }
 
-  // 2. Groq Orpheus TTS (~350ms on Groq LPU!)
-  const orpheus = await tryGroqOrpheus({
-    text: cleanText,
-    voiceKey,
-    env: params.env,
-  });
-  if (orpheus) return orpheus;
+  // 2. Groq Orpheus TTS (~350ms on Groq LPU) — English voices only so PH Tagalog/Taglish voices keep their authentic Filipino accent!
+  if (!PH_VOICES.has(voiceKey)) {
+    const orpheus = await tryGroqOrpheus({
+      text: cleanText,
+      voiceKey,
+      env: params.env,
+    });
+    if (orpheus) return orpheus;
+  }
 
   // 3. Microsoft Edge Neural Voices fallback (with automatic fast retry on JennyNeural)
   const edgeVoice = EDGE_VOICE_MAP[voiceKey];

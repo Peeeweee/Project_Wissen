@@ -126,9 +126,11 @@ export type TutorAttitudeId =
   | 'custom';
 
 export type VoxaVoiceId =
-  | 'Zephyr'
+  | 'Rosa'
+  | 'James'
   | 'Blessica'
   | 'Angelo'
+  | 'Zephyr'
   | 'Aoede'
   | 'Puck'
   | 'Fenrir'
