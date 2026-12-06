@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wissavox-shell-v1';
+const CACHE_NAME = 'wissen-shell-v1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

@@ -255,7 +255,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           </div>
           <div>
             <div className="font-display font-extrabold text-lg leading-none">
-              Wissavox Studio
+              Wissen Studio
             </div>
             <div className="text-[11px] font-semibold text-slate-400">
               Create a Biome Journey from any PDF, Photo, or Topic

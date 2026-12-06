@@ -19,7 +19,7 @@ import type {
   WeakArea,
 } from '../types';
 
-const STORAGE_KEY = 'wissavox_state_v1';
+const STORAGE_KEY = 'wissen_state_v1';
 
 interface PersistedState {
   settings: AppSettings;
@@ -139,7 +139,7 @@ export function applySm2Rating(
   };
 }
 
-export function useWissavoxStore() {
+export function useWissenStore() {
   const [state, setState] = useState<PersistedState>(loadInitialState);
 
   useEffect(() => {
@@ -404,7 +404,7 @@ export function useWissavoxStore() {
       Math.round(avgScore * 0.6 + planProgress * 0.25 + Math.min(100, state.xp / 5) * 0.15)
     );
 
-    // Wissavox always has live AI ready out of the box (Built-in Instant Cloud AI + server-configured providers)
+    // Wissen always has live AI ready out of the box (Built-in Instant Cloud AI + server-configured providers)
     const hasLiveAi = true;
 
     return {

@@ -16,7 +16,7 @@ export default async function handler(req: Request): Promise<Response> {
     const payload = (await req.json()) as ChatPayload;
     const env = (globalThis as { process?: { env?: Record<string, string | undefined> } })
       .process?.env || {};
-    const origin = req.headers.get('origin') || 'https://wissavox.vercel.app';
+    const origin = req.headers.get('origin') || 'https://wissen.vercel.app';
 
     const result = await runAiChat(payload, env, origin);
 

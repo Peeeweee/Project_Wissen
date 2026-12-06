@@ -282,7 +282,7 @@ async function callFreeCloud(payload: ChatPayload): Promise<AiEngineResult> {
 export async function runAiChat(
   payload: ChatPayload,
   env: Record<string, string | undefined>,
-  origin = 'https://wissavox.vercel.app'
+  origin = 'https://wissen.vercel.app'
 ): Promise<AiEngineResult> {
   const requestedProvider = payload.provider || 'auto';
   const resolveKey = (p: string) =>
@@ -343,7 +343,7 @@ export async function runAiChat(
         payload,
         extraHeaders: {
           'HTTP-Referer': origin,
-          'X-Title': 'Wissavox',
+          'X-Title': 'Wissen',
         },
       });
     }

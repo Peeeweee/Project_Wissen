@@ -10,7 +10,7 @@ import {
 } from './components/PracticeView';
 import { SettingsModal } from './components/SettingsModal';
 import { TutorView } from './components/TutorView';
-import { useWissavoxStore } from './store/useWissavoxStore';
+import { useWissenStore } from './store/useWissenStore';
 import type { NavTab, StudyMaterial, StudyTask } from './types';
 
 export function App() {
@@ -33,7 +33,7 @@ export function App() {
     appendChatMessages,
     clearChat,
     resetAllData,
-  } = useWissavoxStore();
+  } = useWissenStore();
 
   const [showLanding, setShowLanding] = useState(!state.settings.hasOnboarded);
   const [activeTab, setActiveTab] = useState<NavTab>('journey');

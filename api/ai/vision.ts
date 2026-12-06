@@ -21,7 +21,7 @@ export async function runVisionExtract(params: {
     throw new Error('GEMINI_API_KEY is required for photo note scanning.');
   }
 
-  const prompt = `You are Wissavox's study note scanner. Read all text, diagrams, formulas, and key points from this photo of study notes, slides, or a textbook page.
+  const prompt = `You are Wissen's study note scanner. Read all text, diagrams, formulas, and key points from this photo of study notes, slides, or a textbook page.
 
 Return ONLY valid JSON (no markdown fences) matching this exact shape:
 {

@@ -65,14 +65,14 @@ export const Layout: React.FC<LayoutProps> = ({
           {/* Brand (Click to view 3D Home Landing Page) */}
           <button
             onClick={() => (onOpenLanding ? onOpenLanding() : onSelectTab('journey'))}
-            title="View Wissavox 3D Home"
+            title="View Wissen 3D Home"
             className="flex items-center gap-2.5 group"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 border-b-2 border-indigo-800 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
               <Sparkles className="w-4 h-4" />
             </div>
             <span className="font-display font-extrabold text-lg tracking-tight">
-              Wissavox
+              Wissen
             </span>
           </button>
 

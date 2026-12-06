@@ -71,7 +71,7 @@ export const Loading3DOverlay: React.FC<Loading3DOverlayProps> = ({
       <div className="max-w-md w-full text-center space-y-2.5">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">
           <Sparkles className="w-3.5 h-3.5 animate-spin" />
-          Wissavox AI Engine
+          Wissen AI Engine
         </div>
         <h2 className="font-display font-extrabold text-xl sm:text-2xl truncate px-2">
           {title}

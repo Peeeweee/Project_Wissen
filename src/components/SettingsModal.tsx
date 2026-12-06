@@ -168,7 +168,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Choose Your AI Brain & Preferences
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Wissavox AI works out of the box — no API keys needed to start studying.
+                Wissen AI works out of the box — no API keys needed to start studying.
               </p>
             </div>
           </div>
@@ -626,7 +626,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className={`w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputClass}`}
                   />
                   <p className="text-[10px] text-slate-400">
-                    Run kaggle/wissavox_kokoro_tts.ipynb on free Kaggle T4 GPU and paste the tunnel URL here (or set KAGGLE_TTS_URL in Vercel). Falls back to Edge Neural Voices automatically when offline.
+                    Run kaggle/wissen_kokoro_tts.ipynb on free Kaggle T4 GPU and paste the tunnel URL here (or set KAGGLE_TTS_URL in Vercel). Falls back to Edge Neural Voices automatically when offline.
                   </p>
                 </div>
               </div>

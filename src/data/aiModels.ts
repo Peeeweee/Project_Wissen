@@ -4,7 +4,7 @@ export const AI_MODEL_CATALOG: AiModelOption[] = [
   {
     id: 'auto',
     provider: 'auto',
-    name: 'Wissavox Auto (Recommended)',
+    name: 'Wissen Auto (Recommended)',
     tagline: 'Automatically picks Gemini 3 Flash with instant Groq fallback — 100% free',
     badge: 'Auto • Free',
   },
@@ -90,7 +90,7 @@ export function getModelDisplayLabel(provider: AiProviderId, modelId: string): s
     (m) => m.provider === provider && m.id === modelId
   );
   if (exact) return exact.name;
-  if (provider === 'auto') return 'Wissavox Auto';
+  if (provider === 'auto') return 'Wissen Auto';
   if (provider === 'free-cloud') return 'Instant Cloud Backup';
-  return modelId || 'Wissavox AI';
+  return modelId || 'Wissen AI';
 }

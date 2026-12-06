@@ -19,7 +19,7 @@ async function readBuffer(req: NodeJS.ReadableStream): Promise<Buffer> {
 
 export function aiProxyPlugin(): Plugin {
   return {
-    name: 'wissavox-ai-proxy',
+    name: 'wissen-ai-proxy',
     configureServer(server) {
       const env = loadEnv(server.config.mode, process.cwd(), '');
 

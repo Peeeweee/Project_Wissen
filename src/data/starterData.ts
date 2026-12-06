@@ -342,7 +342,7 @@ export const STARTER_CHAT: ChatMessage[] = [
     id: 'chat-welcome',
     role: 'assistant',
     content:
-      "Hi! I'm **Voxa**, your Wissavox AI Tutor. Ask me to explain any tough concept step by step, break down a missed quiz question, or give you a quick spoken weak-topic recap. What are we mastering today?",
+      "Hi! I'm **Voxa**, your Wissen AI Tutor. Ask me to explain any tough concept step by step, break down a missed quiz question, or give you a quick spoken weak-topic recap. What are we mastering today?",
     timestamp: nowIso(),
   },
 ];

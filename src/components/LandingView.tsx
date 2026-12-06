@@ -55,7 +55,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
           </div>
           <div>
             <div className="font-display font-extrabold text-xl leading-none">
-              Wissavox
+              Wissen
             </div>
             <div className="text-[11px] font-semibold text-slate-400">
               AI Study &amp; Voice Companion
