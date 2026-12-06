@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #FFFBF5;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Chunky tactile 3D pressable button feel */
+.btn-3d {
+  transition: transform 0.1s ease, box-shadow 0.1s ease, border-bottom-width 0.1s ease;
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: translateY(3px);
+}
+
+/* 3D Flashcard Flip */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.transform-style-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Smooth custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
+}
+
+@keyframes floatGentle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes bouncePrompt {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes talkBar {
+  0%, 100% { transform: scaleY(0.4); }
+  50% { transform: scaleY(1.1); }
+}
+
+.animate-float-gentle {
+  animation: floatGentle 3.2s ease-in-out infinite;
+}
+
+.animate-bounce-prompt {
+  animation: bouncePrompt 1.8s ease-in-out infinite;
+}
+
+.animate-talk-1 {
+  animation: talkBar 0.55s ease-in-out infinite;
+}
+.animate-talk-2 {
+  animation: talkBar 0.55s ease-in-out 0.15s infinite;
+}
+.animate-talk-3 {
+  animation: talkBar 0.55s ease-in-out 0.3s infinite;
+}
+
+@keyframes orbit3d {
+  0% { transform: rotateY(0deg) rotateX(14deg); }
+  100% { transform: rotateY(360deg) rotateX(14deg); }
+}
+
+@keyframes float3dA {
+  0%, 100% { transform: translate3d(0, 0, 40px) rotate(-3deg); }
+  50% { transform: translate3d(0, -12px, 55px) rotate(2deg); }
+}
+
+@keyframes float3dB {
+  0%, 100% { transform: translate3d(0, 0, 28px) rotate(4deg); }
+  50% { transform: translate3d(0, -10px, 44px) rotate(-2deg); }
+}
+
+.animate-orbit-3d {
+  animation: orbit3d 9s linear infinite;
+}
+
+.animate-float-3d-a {
+  animation: float3dA 4.2s ease-in-out infinite;
+}
+
+.animate-float-3d-b {
+  animation: float3dB 5s ease-in-out 0.6s infinite;
+}
