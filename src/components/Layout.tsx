@@ -1,24 +1,27 @@
 import React from 'react';
 import {
+  Cloud,
   Flame,
   Layers,
   Map,
   Mic,
   Moon,
   Settings,
-  Sparkles,
   Sun,
   Zap,
 } from 'lucide-react';
 import type { NavTab } from '../types';
 import type { FocusTimerController } from '../hooks/useFocusTimer';
 import { FocusStudioMenu } from './FocusStudioMenu';
+import { WissenLogo } from './WissenLogo';
 
 interface LayoutProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onOpenLanding?: () => void;
   onOpenSettings: () => void;
+  onOpenCloudSync?: () => void;
+  cloudSynced?: boolean;
   streakDays: number;
   xp: number;
   dueFlashcardsCount: number;
@@ -49,6 +52,8 @@ export const Layout: React.FC<LayoutProps> = ({
   onSelectTab,
   onOpenLanding,
   onOpenSettings,
+  onOpenCloudSync,
+  cloudSynced,
   streakDays,
   xp,
   dueFlashcardsCount,
@@ -122,9 +127,7 @@ export const Layout: React.FC<LayoutProps> = ({
             title="View Wissen 3D Home"
             className="flex items-center gap-2.5 group"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 border-b-2 border-indigo-800 flex items-center justify-center text-white shadow-sm group-hover:scale-105 transition-transform">
-              <Sparkles className="w-4 h-4" />
-            </div>
+            <WissenLogo className="w-9 h-9 rounded-xl shadow-sm group-hover:scale-105 transition-transform" />
             <span className="font-display font-extrabold text-lg tracking-tight">
               Wissen
             </span>
@@ -202,9 +205,30 @@ export const Layout: React.FC<LayoutProps> = ({
               </span>
             </div>
 
+            {onOpenCloudSync && (
+              <button
+                onClick={onOpenCloudSync}
+                title={cloudSynced ? 'Cloud Sync Connected' : 'Cloud Sync & Backup'}
+                aria-label="Cloud Sync and Backup"
+                className={`p-2 rounded-xl border transition-colors relative ${
+                  cloudSynced
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-600 dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
+                    : darkMode
+                    ? 'bg-[#131826] border-slate-800/90 text-slate-300 hover:border-indigo-500'
+                    : 'bg-white border-stone-200 text-slate-600 hover:border-indigo-400'
+                }`}
+              >
+                <Cloud className="w-4 h-4" />
+                {cloudSynced && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500" />
+                )}
+              </button>
+            )}
+
             <button
               onClick={onToggleDarkMode}
               title={darkMode ? 'Light mode' : 'Dark mode'}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               className={`p-2 rounded-xl border transition-colors ${
                 darkMode
                   ? 'bg-[#131826] border-slate-800/90 text-amber-300 hover:bg-slate-800'

@@ -18,6 +18,7 @@ import {
   Plus,
   RotateCcw,
   Send,
+  Share2,
   Shield,
   Shuffle,
   Snowflake,
@@ -34,6 +35,7 @@ import {
   type TopicCramPoint,
   type TopicCramSummary,
 } from '../services/aiService';
+import { createShareableDeckLink } from '../services/shareService';
 import {
   speakAsVoxa,
   stopSpeaking,
@@ -142,16 +144,19 @@ function buildOptionsForCard(card: Flashcard, allCards: Flashcard[]): ArenaOptio
       .sort(() => Math.random() - 0.5);
   }
 
-  const fallbackDistractors = [
-    'Occurs only under anaerobic conditions without enzyme catalysis.',
-    'Requires direct nuclear transcription before any signaling.',
-    'Applies exclusively to adult post-metamorphic tissues.',
-  ];
-  const otherBacks = allCards
-    .filter((c) => c.id !== card.id && c.back.trim() !== card.back.trim())
-    .sort(() => Math.random() - 0.5)
-    .map((c) => c.back);
-  const distractors = [...otherBacks, ...fallbackDistractors].slice(0, 3);
+  // Use unique answers from the active deck only (no hardcoded biology distractors leaking into other subjects)
+  const otherBacks = Array.from(
+    new Set(
+      allCards
+        .filter(
+          (c) =>
+            c.id !== card.id &&
+            c.back.trim().toLowerCase() !== card.back.trim().toLowerCase()
+        )
+        .map((c) => c.back.trim())
+    )
+  ).sort(() => Math.random() - 0.5);
+  const distractors = otherBacks.slice(0, 3);
   return [
     { text: card.back, isCorrect: true },
     ...distractors.map((t) => ({ text: t, isCorrect: false })),
@@ -167,6 +172,7 @@ export const GamifiedArena: React.FC<GamifiedArenaProps> = ({
   onAskVoxa,
 }) => {
   const [stage, setStage] = useState<ArenaStage>('setup');
+  const [challengeCopied, setChallengeCopied] = useState(false);
 
   // Pre-game AI Topic Summary state
   const [summary, setSummary] = useState<TopicCramSummary | null>(null);
@@ -1578,6 +1584,30 @@ export const GamifiedArena: React.FC<GamifiedArenaProps> = ({
             >
               <RotateCcw className="w-4 h-4" />
               Play Again
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await createShareableDeckLink({
+                  creatorName: settings.studentName || 'Wissen Scholar',
+                  title: `${courseName} — Arena Challenge`,
+                  examName: courseName,
+                  cards,
+                  challengeScore: score,
+                  challengeRank: rank,
+                });
+                try {
+                  await navigator.clipboard.writeText(res.url);
+                  setChallengeCopied(true);
+                  window.setTimeout(() => setChallengeCopied(false), 2500);
+                } catch {
+                  window.prompt('Share this Arena Challenge link:', res.url);
+                }
+              }}
+              className="px-5 py-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-extrabold flex items-center gap-1.5 transition-colors"
+            >
+              <Share2 className="w-4 h-4" />
+              {challengeCopied ? 'Challenge Link Copied!' : 'Challenge Friends'}
             </button>
             <button
               type="button"

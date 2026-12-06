@@ -61,6 +61,36 @@ export function getLanguageInstruction(id: TutorLanguageId | undefined): string 
   );
 }
 
+const PH_VOICE_SET = new Set<VoxaVoiceId>(['Rosa', 'James', 'Angelo', 'Blessica']);
+const TAGALOG_NATIVE_SET = new Set<VoxaVoiceId>(['Angelo', 'Blessica']);
+
+export function isFilipinoVoice(voice: VoxaVoiceId | undefined): boolean {
+  return Boolean(voice && PH_VOICE_SET.has(voice));
+}
+
+/**
+ * Single source of truth for auto-selecting an authentic voice when a user
+ * switches tutor language across Onboarding, Practice, Tutor, and Settings.
+ */
+export function getRecommendedVoiceForLanguage(
+  lang: TutorLanguageId,
+  currentVoice?: VoxaVoiceId
+): VoxaVoiceId {
+  if (lang === 'tagalog') {
+    return currentVoice && TAGALOG_NATIVE_SET.has(currentVoice)
+      ? currentVoice
+      : 'Angelo';
+  }
+  if (lang === 'taglish' || lang === 'conyo') {
+    return currentVoice && PH_VOICE_SET.has(currentVoice)
+      ? currentVoice
+      : 'Rosa';
+  }
+  return currentVoice && !PH_VOICE_SET.has(currentVoice)
+    ? currentVoice
+    : 'Zephyr';
+}
+
 export interface TutorAttitudeOption {
   id: TutorAttitudeId;
   label: string;

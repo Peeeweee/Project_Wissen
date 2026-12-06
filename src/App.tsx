@@ -1,4 +1,6 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { AuthModal } from './components/AuthModal';
 import { FlashcardsView } from './components/FlashcardsView';
 import { JourneyView } from './components/JourneyView';
 import { LandingView } from './components/LandingView';
@@ -9,8 +11,15 @@ import {
   type ActiveLessonLaunch,
 } from './components/PracticeView';
 import { SettingsModal } from './components/SettingsModal';
+import { SharedDeckImportModal } from './components/SharedDeckImportModal';
 import { TutorView } from './components/TutorView';
 import { useFocusTimer } from './hooks/useFocusTimer';
+import { supabase } from './lib/supabase';
+import {
+  clearSharedDeckFromUrl,
+  resolveSharedDeckFromUrl,
+  type SharedDeckPayload,
+} from './services/shareService';
 import { useWissenStore } from './store/useWissenStore';
 import type { NavTab, StudyMaterial, StudyTask } from './types';
 
@@ -26,6 +35,7 @@ export function App() {
     toggleStudyTask,
     addQuestions,
     recordQuizAttempt,
+    recordFeynmanAttempt,
     addFlashcards,
     rateFlashcard,
     deleteFlashcard,
@@ -35,12 +45,43 @@ export function App() {
     appendChatMessages,
     clearChat,
     resetAllData,
+    getSanitizedSnapshot,
+    hydrateFromSnapshot,
   } = useWissenStore();
 
   const [showLanding, setShowLanding] = useState(!state.settings.hasOnboarded);
   const [activeTab, setActiveTab] = useState<NavTab>('journey');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [incomingSharedDeck, setIncomingSharedDeck] =
+    useState<SharedDeckPayload | null>(null);
   const [showNewTopicModal, setShowNewTopicModal] = useState(false);
+
+  useEffect(() => {
+    void resolveSharedDeckFromUrl().then((deck) => {
+      if (deck) {
+        setIncomingSharedDeck(deck);
+        setShowLanding(false);
+        updateSettings({ hasOnboarded: true });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase.auth.getUser().then(({ data }) => {
+      setCloudUser(data.user ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setCloudUser(session?.user ?? null);
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, []);
   const [focusStudioOpen, setFocusStudioOpen] = useState(false);
   const focusTimer = useFocusTimer();
 
@@ -125,6 +166,20 @@ export function App() {
     setActiveTab('tutor');
   }, []);
 
+  const handleDrillTopic = useCallback(
+    (topic: string, title?: string) => {
+      setActiveLesson({
+        courseId: state.studyPlan.id,
+        materialId: state.studyPlan.materialId,
+        topic,
+        title: title || `Gap Drill: ${topic}`,
+        mode: 'practice',
+        questionCount: 5,
+      });
+    },
+    [state.studyPlan.id, state.studyPlan.materialId]
+  );
+
   const clearTutorIntent = useCallback(() => {
     setTutorPromptIntent(undefined);
   }, []);
@@ -187,6 +242,8 @@ export function App() {
         }}
         onOpenLanding={() => setShowLanding(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenCloudSync={() => setAuthModalOpen(true)}
+        cloudSynced={Boolean(cloudUser)}
         streakDays={state.streakDays}
         xp={state.xp}
         dueFlashcardsCount={derived.dueFlashcards.length}
@@ -275,6 +332,7 @@ export function App() {
             messages={state.chat}
             settings={state.settings}
             examName={state.studyPlan.examName}
+            courseId={state.studyPlan.id}
             weakAreas={derived.sortedWeakAreas}
             materials={state.materials}
             voiceEnabled={state.settings.voiceEnabled}
@@ -284,6 +342,8 @@ export function App() {
             onAppendMessages={appendChatMessages}
             onClearChat={clearChat}
             onClearInitialIntent={clearTutorIntent}
+            onRecordFeynmanAttempt={recordFeynmanAttempt}
+            onDrillTopic={handleDrillTopic}
           />
         )}
       </Layout>
@@ -294,6 +354,49 @@ export function App() {
         settings={state.settings}
         onUpdateSettings={updateSettings}
         onResetData={resetAllData}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        darkMode={state.settings.darkMode}
+        cloudUser={cloudUser}
+        lastSyncedAt={lastSyncedAt}
+        onClose={() => setAuthModalOpen(false)}
+        onGetSnapshot={getSanitizedSnapshot}
+        onRestoreSnapshot={hydrateFromSnapshot}
+        onSyncTimestamp={setLastSyncedAt}
+        onUserChange={setCloudUser}
+      />
+
+      <SharedDeckImportModal
+        deck={incomingSharedDeck}
+        darkMode={state.settings.darkMode}
+        onDismiss={() => {
+          setIncomingSharedDeck(null);
+          clearSharedDeckFromUrl();
+        }}
+        onImport={(deck) => {
+          const nowIso = new Date().toISOString();
+          const importedCards = deck.cards.map((c, idx) => ({
+            id: `fc-shared-${Date.now()}-${idx}`,
+            courseId: state.studyPlan.id,
+            topic: c.topic || deck.title,
+            front: c.front,
+            back: c.back,
+            mnemonic: c.mnemonic,
+            choices: c.choices,
+            correctChoiceIndex: c.correctChoiceIndex,
+            easeFactor: 2.5,
+            intervalDays: 0,
+            repetitions: 0,
+            nextReviewAt: nowIso,
+          }));
+          addFlashcards(importedCards);
+          setIncomingSharedDeck(null);
+          clearSharedDeckFromUrl();
+          setActiveLesson(null);
+          setActiveTab('review');
+        }}
       />
     </>
   );

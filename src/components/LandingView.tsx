@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { TutorAttitudeId } from '../types';
 import { VoxaMascot } from './VoxaMascot';
+import { WissenLogo } from './WissenLogo';
 
 interface LandingViewProps {
   darkMode: boolean;
@@ -50,9 +51,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
       {/* Top Bar */}
       <header className="max-w-6xl w-full mx-auto px-5 py-5 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 border-b-2 border-indigo-800 flex items-center justify-center text-white shadow-md">
-            <Sparkles className="w-5 h-5" />
-          </div>
+          <WissenLogo className="w-10 h-10 rounded-xl shadow-md" />
           <div>
             <div className="font-display font-extrabold text-xl leading-none">
               Wissen

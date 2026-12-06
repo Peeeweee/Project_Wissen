@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   getAttitudeConfig,
+  getRecommendedVoiceForLanguage,
   TUTOR_ATTITUDES,
   TUTOR_LANGUAGES,
   VOXA_VOICES,
@@ -36,18 +37,21 @@ import { startVadRecording, type VadRecorderHandle } from '../services/vadRecord
 import type {
   AppSettings,
   ChatMessage,
+  FeynmanAttempt,
   StudyMaterial,
   TutorAttitudeId,
   TutorLanguageId,
   VoxaVoiceId,
   WeakArea,
 } from '../types';
+import { RichContent } from './RichContent';
 import { VoxaMascot } from './VoxaMascot';
 
 interface TutorViewProps {
   messages: ChatMessage[];
   settings: AppSettings;
   examName: string;
+  courseId?: string;
   weakAreas: WeakArea[];
   materials: StudyMaterial[];
   voiceEnabled: boolean;
@@ -58,6 +62,8 @@ interface TutorViewProps {
   onAppendMessages: (msgs: ChatMessage[]) => void;
   onClearChat: () => void;
   onClearInitialIntent: () => void;
+  onRecordFeynmanAttempt?: (attempt: FeynmanAttempt) => void;
+  onDrillTopic?: (topic: string, title?: string) => void;
 }
 
 const QUICK_PROMPTS = [
@@ -71,6 +77,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
   messages,
   settings,
   examName,
+  courseId,
   weakAreas,
   materials,
   voiceEnabled,
@@ -81,6 +88,8 @@ export const TutorView: React.FC<TutorViewProps> = ({
   onAppendMessages,
   onClearChat,
   onClearInitialIntent,
+  onRecordFeynmanAttempt,
+  onDrillTopic,
 }) => {
   const [viewMode, setViewMode] = useState<'voice' | 'feynman' | 'chat'>('voice');
   const [justTalkMode, setJustTalkMode] = useState(false);
@@ -431,13 +440,24 @@ export const TutorView: React.FC<TutorViewProps> = ({
     setMicError(null);
 
     try {
+      const gradedTopic = feynmanTopic.trim() || examName;
       const res = await gradeFeynmanExplanation({
         settings,
-        topic: feynmanTopic.trim() || examName,
+        topic: gradedTopic,
         examName,
         studentExplanation: text,
       });
       setFeynmanResult(res.data);
+      onRecordFeynmanAttempt?.({
+        id: `feyn-${Date.now()}`,
+        courseId,
+        topic: gradedTopic,
+        score: res.data.score,
+        verdict: res.data.verdict,
+        nailedPoints: res.data.nailedPoints,
+        missedPoints: res.data.missedPoints,
+        createdAt: new Date().toISOString(),
+      });
       if (voiceEnabled && res.data.spokenFeedback) {
         speakText(`feyn-${Date.now()}`, res.data.spokenFeedback);
       }
@@ -459,53 +479,9 @@ export const TutorView: React.FC<TutorViewProps> = ({
     void sendMessage(prompt, true);
   };
 
-  const renderFormattedContent = (text: string) => {
-    const lines = text.split('\n');
-    return lines.map((line, i) => {
-      const trimmed = line.trim();
-      if (!trimmed) return <div key={i} className="h-2" />;
-
-      const isCallout = trimmed.startsWith('>');
-      const cleanLine = isCallout ? trimmed.replace(/^>\s*/, '') : line;
-
-      const parts = cleanLine
-        .split(/(\*\*.*?\*\*|\*[^*]+?\*)/g)
-        .map((part, pIdx) => {
-          if (part.startsWith('**') && part.endsWith('**')) {
-            return (
-              <strong key={pIdx} className="font-semibold">
-                {part.slice(2, -2)}
-              </strong>
-            );
-          }
-          if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-            return (
-              <em key={pIdx} className="italic">
-                {part.slice(1, -1)}
-              </em>
-            );
-          }
-          return <span key={pIdx}>{part}</span>;
-        });
-
-      if (isCallout) {
-        return (
-          <div
-            key={i}
-            className="mt-2 pl-3 py-1.5 border-l-2 border-indigo-400 text-xs opacity-90"
-          >
-            {parts}
-          </div>
-        );
-      }
-
-      return (
-        <p key={i} className="leading-relaxed">
-          {parts}
-        </p>
-      );
-    });
-  };
+  const renderFormattedContent = (text: string) => (
+    <RichContent content={text} />
+  );
 
   const cardClass = darkMode
     ? 'bg-[#131826] border-slate-800/90 shadow-lg shadow-black/20'
@@ -600,15 +576,13 @@ export const TutorView: React.FC<TutorViewProps> = ({
             value={settings.tutorLanguage || 'english'}
             onChange={(e) => {
               const lang = e.target.value as TutorLanguageId;
-              const patch: Partial<AppSettings> = { tutorLanguage: lang };
-              if (
-                (lang === 'taglish' || lang === 'tagalog' || lang === 'conyo') &&
-                settings.voxaVoice !== 'Blessica' &&
-                settings.voxaVoice !== 'Angelo'
-              ) {
-                patch.voxaVoice = 'Blessica';
-              }
-              onUpdateSettings(patch);
+              onUpdateSettings({
+                tutorLanguage: lang,
+                voxaVoice: getRecommendedVoiceForLanguage(
+                  lang,
+                  settings.voxaVoice
+                ),
+              });
             }}
             className={`px-3 py-2 rounded-xl border text-xs font-semibold ${
               darkMode
@@ -1161,6 +1135,31 @@ export const TutorView: React.FC<TutorViewProps> = ({
                   </div>
                 )}
               </div>
+
+              {onDrillTopic && (
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-indigo-200/60 dark:border-indigo-500/20">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Mastery synced to your Weak Areas • Turn these gaps into a quick 5-question drill:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const baseTopic = feynmanTopic.trim() || examName;
+                      const gapFocus =
+                        feynmanResult.missedPoints.length > 0
+                          ? `${baseTopic} (focus on: ${feynmanResult.missedPoints
+                              .slice(0, 2)
+                              .join('; ')})`
+                          : baseTopic;
+                      onDrillTopic(gapFocus, `Feynman Gap Drill: ${baseTopic}`);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Drill My Gaps (5 Qs)
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

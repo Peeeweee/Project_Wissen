@@ -1,3 +1,5 @@
+import JSZip from 'jszip';
+import mammoth from 'mammoth';
 import * as pdfjsLib from 'pdfjs-dist';
 
 // Configure PDF.js worker using Vite's URL import
@@ -58,7 +60,7 @@ export async function extractTextFromFile(file: File): Promise<{
         .join('\n');
 
       if (pageText) {
-        pages.push(pageText);
+        pages.push(`[Page ${i}]\n${pageText}`);
       }
     }
 
@@ -69,6 +71,53 @@ export async function extractTextFromFile(file: File): Promise<{
       );
     }
     return { text: fullText, fileType: 'pdf' };
+  }
+
+  if (name.endsWith('.docx')) {
+    const arrayBuffer = await file.arrayBuffer();
+    const res = await mammoth.extractRawText({ arrayBuffer });
+    const text = (res.value || '').replace(/\r/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (!text) {
+      throw new Error('Could not extract readable text from this Word (.docx) file.');
+    }
+    return { text, fileType: 'txt' };
+  }
+
+  if (name.endsWith('.pptx')) {
+    const arrayBuffer = await file.arrayBuffer();
+    const zip = await JSZip.loadAsync(arrayBuffer);
+    const slideFiles = Object.keys(zip.files)
+      .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+      .sort((a, b) => {
+        const na = Number(a.match(/slide(\d+)\.xml/i)?.[1] || 0);
+        const nb = Number(b.match(/slide(\d+)\.xml/i)?.[1] || 0);
+        return na - nb;
+      });
+
+    const slides: string[] = [];
+    for (let idx = 0; idx < Math.min(slideFiles.length, 100); idx++) {
+      const xml = await zip.files[slideFiles[idx]].async('string');
+      const matches = Array.from(xml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)).map(
+        (m) =>
+          m[1]
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .trim()
+      );
+      const slideText = matches.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+      if (slideText) {
+        slides.push(`[Slide ${idx + 1}]\n${slideText}`);
+      }
+    }
+
+    const fullText = slides.join('\n\n').trim();
+    if (!fullText) {
+      throw new Error('No readable text found in this PowerPoint (.pptx) deck.');
+    }
+    return { text: fullText, fileType: 'txt' };
   }
 
   const text = (await file.text()).trim();

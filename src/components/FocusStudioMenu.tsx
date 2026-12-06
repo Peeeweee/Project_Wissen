@@ -21,6 +21,12 @@ import {
   type FocusThemeId,
   type FocusTimerController,
 } from '../hooks/useFocusTimer';
+import {
+  getAmbientState,
+  setAmbientSound,
+  setAmbientVolume,
+  type AmbientSoundId,
+} from '../services/ambientAudio';
 
 const HABIT_EMOJIS = ['📚', '☕', '🔥', '🌙', '🎧', '🌿', '💎', '✨'];
 const THEME_LIST = Object.values(FOCUS_THEMES);
@@ -54,6 +60,23 @@ export const FocusStudioMenu: React.FC<FocusStudioMenuProps> = ({
   onTeachVoxa,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [ambientSound, setAmbientSoundState] = useState<AmbientSoundId>(
+    () => getAmbientState().sound
+  );
+  const [ambientVol, setAmbientVolState] = useState<number>(
+    () => getAmbientState().volume
+  );
+
+  const handleSelectAmbient = (id: AmbientSoundId) => {
+    setAmbientSoundState(id);
+    setAmbientSound(id, ambientVol);
+  };
+
+  const handleVolumeChange = (v: number) => {
+    setAmbientVolState(v);
+    setAmbientVolume(v);
+  };
+
   const [showCreator, setShowCreator] = useState(false);
   const [habitName, setHabitName] = useState('');
   const [habitEmoji, setHabitEmoji] = useState('☕');
@@ -713,6 +736,59 @@ export const FocusStudioMenu: React.FC<FocusStudioMenuProps> = ({
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Focus Studio 2.0 — Offline Web Audio Ambient Soundscapes */}
+              <div className="space-y-2 pt-2 border-t border-stone-200/70 dark:border-slate-800">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="text-slate-400">Ambient Soundscape (Offline)</span>
+                  {ambientSound !== 'off' && (
+                    <span style={{ color: theme.accentHex }}>Playing</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { id: 'off' as const, label: 'Off', emoji: '🔇' },
+                      { id: 'brown' as const, label: 'Brown', emoji: '🌊' },
+                      { id: 'rain' as const, label: 'Rain', emoji: '🌧️' },
+                      { id: 'cafe' as const, label: 'Café', emoji: '☕' },
+                    ]
+                  ).map((s) => {
+                    const active = ambientSound === s.id;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => handleSelectAmbient(s.id)}
+                        className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                          active
+                            ? 'bg-indigo-600 border-indigo-600 text-white'
+                            : darkMode
+                            ? 'bg-slate-800/70 border-slate-700 text-slate-300 hover:border-indigo-500'
+                            : 'bg-stone-50 border-stone-200 text-slate-700 hover:border-indigo-400'
+                        }`}
+                      >
+                        {s.emoji} {s.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {ambientSound !== 'off' && (
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <Volume2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={0.65}
+                      step={0.05}
+                      value={ambientVol}
+                      onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                      aria-label="Ambient sound volume"
+                      className="w-full accent-indigo-600 h-1.5"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Today's Daily Focus Goal */}

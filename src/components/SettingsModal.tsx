@@ -18,12 +18,15 @@ import {
 } from 'lucide-react';
 import { ADMIN_PROVIDERS, AI_MODEL_CATALOG } from '../data/aiModels';
 import {
+  getRecommendedVoiceForLanguage,
+  isFilipinoVoice,
   TUTOR_ATTITUDES,
   TUTOR_LANGUAGES,
   VOXA_VOICES,
 } from '../data/tutorAttitudes';
 import { fetchServerAiStatus, testAiConnection } from '../services/aiService';
 import { speakAsVoxa, unlockAudioPlayback } from '../services/speechService';
+import { ConfirmActionModal } from './ConfirmActionModal';
 import type {
   AiProviderId,
   AppSettings,
@@ -78,6 +81,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       ? { gemini: settings.geminiApiKey }
       : {}),
   });
+  const [autoSpeakOnMiss, setAutoSpeakOnMiss] = useState<boolean>(
+    settings.autoSpeakOnMiss ?? true
+  );
+  const [allowSpicyBanter, setAllowSpicyBanter] = useState<boolean>(
+    Boolean(settings.allowSpicyBanter)
+  );
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
   const [serverProviders, setServerProviders] = useState<Record<string, boolean>>({
@@ -99,6 +109,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setCustomAttitude(settings.customAttitude || '');
     setVoxaVoice(settings.voxaVoice || 'Zephyr');
     setTutorLanguage(settings.tutorLanguage || 'english');
+    setOllamaUrl(settings.ollamaUrl || 'http://localhost:11434');
+    setKaggleTtsUrl(settings.kaggleTtsUrl || '');
+    setAdminKeys({
+      ...(settings.adminKeys || {}),
+      ...(settings.geminiApiKey && !settings.adminKeys?.gemini
+        ? { gemini: settings.geminiApiKey }
+        : {}),
+    });
+    setAutoSpeakOnMiss(settings.autoSpeakOnMiss ?? true);
+    setAllowSpicyBanter(Boolean(settings.allowSpicyBanter));
+    setConfirmResetOpen(false);
     setTestResult(null);
     void fetchServerAiStatus().then((st) => {
       if (st.serverProviders) setServerProviders(st.serverProviders);
@@ -106,6 +127,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     // Only reset modal draft when opened, not when saving/testing updates settings
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !confirmResetOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, confirmResetOpen, onClose]);
 
   if (!open) return null;
 
@@ -118,6 +150,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     customAttitude: customAttitude.trim(),
     voxaVoice,
     tutorLanguage,
+    autoSpeakOnMiss,
+    allowSpicyBanter,
     ollamaUrl: ollamaUrl.trim() || 'http://localhost:11434',
     kaggleTtsUrl: kaggleTtsUrl.trim(),
     adminKeys,
@@ -146,7 +180,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -298,10 +337,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 onClick={() => {
                   unlockAudioPlayback();
-                  const sample =
-                    voxaVoice === 'Blessica' || voxaVoice === 'Angelo'
-                      ? `Uy ${studentName || 'bes'}! Ready ka na ba? Let's crush your exams today!`
-                      : `Hey ${studentName || 'there'}! Ready to crush your exams today?`;
+                  const sample = isFilipinoVoice(voxaVoice)
+                    ? `Uy ${studentName || 'bes'}! Ready ka na ba? Let's crush your exams today!`
+                    : `Hey ${studentName || 'there'}! Ready to crush your exams today?`;
                   void speakAsVoxa(sample, {
                     voice: voxaVoice,
                     styleDirection: 'cheerfully and energetically',
@@ -357,16 +395,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   onClick={() => {
                     setTutorLanguage(l.id);
-                    const isPhVoice =
-                      voxaVoice === 'Rosa' ||
-                      voxaVoice === 'James' ||
-                      voxaVoice === 'Angelo' ||
-                      voxaVoice === 'Blessica';
-                    if ((l.id === 'taglish' || l.id === 'conyo') && !isPhVoice) {
-                      setVoxaVoice('James');
-                    } else if (l.id === 'tagalog' && voxaVoice !== 'Angelo' && voxaVoice !== 'Blessica') {
-                      setVoxaVoice('Angelo');
-                    }
+                    setVoxaVoice((prev) => getRecommendedVoiceForLanguage(l.id, prev));
                   }}
                   className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
                     tutorLanguage === l.id
@@ -455,20 +484,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      autoSpeakOnMiss: !(settings.autoSpeakOnMiss ?? true),
-                    })
-                  }
+                  role="switch"
+                  aria-checked={autoSpeakOnMiss}
+                  aria-label="Auto-Speak on Missed Answer"
+                  onClick={() => setAutoSpeakOnMiss((v) => !v)}
                   className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${
-                    settings.autoSpeakOnMiss ?? true
+                    autoSpeakOnMiss
                       ? 'bg-indigo-600'
                       : 'bg-slate-300 dark:bg-slate-700'
                   }`}
                 >
                   <span
                     className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                      settings.autoSpeakOnMiss ?? true ? 'left-5.5' : 'left-0.5'
+                      autoSpeakOnMiss ? 'left-5.5' : 'left-0.5'
                     }`}
                   />
                 </button>
@@ -486,20 +514,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    onUpdateSettings({
-                      allowSpicyBanter: !settings.allowSpicyBanter,
-                    })
-                  }
+                  role="switch"
+                  aria-checked={allowSpicyBanter}
+                  aria-label="Spicy / Unfiltered Roast Banter"
+                  onClick={() => setAllowSpicyBanter((v) => !v)}
                   className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${
-                    settings.allowSpicyBanter
+                    allowSpicyBanter
                       ? 'bg-rose-600'
                       : 'bg-slate-300 dark:bg-slate-700'
                   }`}
                 >
                   <span
                     className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                      settings.allowSpicyBanter ? 'left-5.5' : 'left-0.5'
+                      allowSpicyBanter ? 'left-5.5' : 'left-0.5'
                     }`}
                   />
                 </button>
@@ -540,7 +567,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
                     .env
                   </code>{' '}
-                  file so every student gets Gemini 3, GPT-4o, Claude, or Groq automatically. You can also test keys below:
+                  file so every student gets Gemini 3, GPT-4o, Claude, or Groq automatically. Any keys entered below are kept in <strong>temporary tab session memory only</strong> and are never persisted to localStorage.
                 </p>
 
                 {ADMIN_PROVIDERS.map((prov) => {
@@ -584,6 +611,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         />
                         <button
                           type="button"
+                          aria-label={visibleKeys[prov.id] ? `Hide ${prov.label} key` : `Show ${prov.label} key`}
                           onClick={() =>
                             setVisibleKeys((prev) => ({
                               ...prev,
@@ -638,12 +666,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="px-6 py-4 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
           <button
             type="button"
-            onClick={() => {
-              if (confirm('Reset all local progress and restore starter data?')) {
-                onResetData();
-                onClose();
-              }
-            }}
+            onClick={() => setConfirmResetOpen(true)}
             className="text-xs font-medium text-slate-500 hover:text-rose-600 flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -668,6 +691,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
       </div>
+
+      <ConfirmActionModal
+        open={confirmResetOpen}
+        variant="delete"
+        title="Reset All Local Progress?"
+        subtitle="Restore Wissen to fresh starter data"
+        itemName="All Courses, Flashcards, Quiz History & XP"
+        warningText="This permanently clears your local browser data and cannot be undone."
+        confirmLabel="Reset Everything"
+        attitude={tutorAttitude}
+        darkMode={settings.darkMode}
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={() => {
+          setConfirmResetOpen(false);
+          onResetData();
+          onClose();
+        }}
+      />
     </div>
   );
 };

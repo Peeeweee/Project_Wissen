@@ -8,9 +8,15 @@ import {
   STARTER_QUESTIONS,
   STARTER_STUDY_PLAN,
 } from '../data/starterData';
+import {
+  clearMaterialsFromIdb,
+  loadMaterialsFromIdb,
+  saveMaterialsToIdb,
+} from '../services/idbStorage';
 import type {
   AppSettings,
   ChatMessage,
+  FeynmanAttempt,
   Flashcard,
   QuizAttempt,
   QuizQuestion,
@@ -20,13 +26,42 @@ import type {
 } from '../types';
 
 const STORAGE_KEY = 'wissen_state_v1';
+const SESSION_KEYS_STORAGE = 'wissen_session_keys_v1';
 
-interface PersistedState {
+function loadSessionApiKeys(): Record<string, string> {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEYS_STORAGE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSessionApiKeys(keys: Record<string, string>): void {
+  try {
+    const cleaned: Record<string, string> = {};
+    for (const [k, v] of Object.entries(keys || {})) {
+      if (typeof v === 'string' && v.trim()) cleaned[k] = v.trim();
+    }
+    if (Object.keys(cleaned).length > 0) {
+      sessionStorage.setItem(SESSION_KEYS_STORAGE, JSON.stringify(cleaned));
+    } else {
+      sessionStorage.removeItem(SESSION_KEYS_STORAGE);
+    }
+  } catch {
+    // ignore storage issues
+  }
+}
+
+export interface PersistedState {
   settings: AppSettings;
   studyPlan: StudyPlan;
   savedCourses: StudyPlan[];
   questions: QuizQuestion[];
   attempts: QuizAttempt[];
+  feynmanAttempts: FeynmanAttempt[];
   flashcards: Flashcard[];
   materials: StudyMaterial[];
   chat: ChatMessage[];
@@ -50,6 +85,7 @@ function loadInitialState(): PersistedState {
       courseId: STARTER_STUDY_PLAN.id,
     })),
     attempts: STARTER_ATTEMPTS,
+    feynmanAttempts: [],
     flashcards: STARTER_FLASHCARDS.map((c) => ({
       ...c,
       courseId: STARTER_STUDY_PLAN.id,
@@ -86,12 +122,20 @@ function loadInitialState(): PersistedState {
       Array.isArray(parsed.savedCourses) && parsed.savedCourses.length > 0
         ? parsed.savedCourses
         : [mergedPlan];
+    const sessionKeys = loadSessionApiKeys();
+    const mergedSettings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...(parsed.settings || {}),
+      // Never hydrate API keys from localStorage; keep BYOK keys in sessionStorage only
+      adminKeys: sessionKeys,
+      geminiApiKey: sessionKeys.gemini || '',
+    };
     return {
       ...fallback,
       ...parsed,
       studyPlan: mergedPlan,
       savedCourses: mergedCourses,
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+      settings: mergedSettings,
     };
   } catch {
     return fallback;
@@ -148,9 +192,51 @@ export function applySm2Rating(
 export function useWissenStore() {
   const [state, setState] = useState<PersistedState>(loadInitialState);
 
+  // Hydrate full PDF/study materials from IndexedDB on mount (avoids 5MB localStorage cap)
   useEffect(() => {
+    let active = true;
+    void loadMaterialsFromIdb().then((idbMaterials) => {
+      if (!active || !idbMaterials || idbMaterials.length === 0) return;
+      setState((prev) => {
+        const mergedById = new Map<string, StudyMaterial>();
+        for (const m of prev.materials) mergedById.set(m.id, m);
+        for (const m of idbMaterials) {
+          const existing = mergedById.get(m.id);
+          if (!existing || m.content.length >= existing.content.length) {
+            mergedById.set(m.id, m);
+          }
+        }
+        return { ...prev, materials: Array.from(mergedById.values()) };
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    // Persist full material bodies into IndexedDB
+    void saveMaterialsToIdb(state.materials);
+
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Strip secret API keys before writing to localStorage; store BYOK keys in sessionStorage only
+      saveSessionApiKeys(state.settings.adminKeys || {});
+      // Keep localStorage lean by capping raw material content preview to 4k chars (full text lives in IndexedDB)
+      const leanMaterials = state.materials.map((m) =>
+        m.content.length > 4000
+          ? { ...m, content: m.content.slice(0, 4000) }
+          : m
+      );
+      const sanitizedState: PersistedState = {
+        ...state,
+        materials: leanMaterials,
+        settings: {
+          ...state.settings,
+          adminKeys: {},
+          geminiApiKey: '',
+        },
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizedState));
     } catch {
       // ignore storage quota issues
     }
@@ -325,6 +411,39 @@ export function useWissenStore() {
     []
   );
 
+  const recordFeynmanAttempt = useCallback((attempt: FeynmanAttempt) => {
+    setState((prev) => {
+      const nextWeak = { ...prev.weakAreas };
+      const existing = nextWeak[attempt.topic] || {
+        topic: attempt.topic,
+        misses: 0,
+        attempts: 0,
+        accuracy: 100,
+        lastPracticed: attempt.createdAt,
+      };
+      const attemptsCount = existing.attempts + 1;
+      const missesCount = existing.misses + (attempt.score < 75 ? 1 : 0);
+      const blendedAccuracy = Math.round(
+        existing.attempts > 0
+          ? existing.accuracy * 0.6 + attempt.score * 0.4
+          : attempt.score
+      );
+      nextWeak[attempt.topic] = {
+        topic: attempt.topic,
+        attempts: attemptsCount,
+        misses: missesCount,
+        accuracy: Math.max(0, Math.min(100, blendedAccuracy)),
+        lastPracticed: attempt.createdAt,
+      };
+      return {
+        ...prev,
+        feynmanAttempts: [attempt, ...(prev.feynmanAttempts || [])].slice(0, 40),
+        weakAreas: nextWeak,
+        xp: prev.xp + Math.max(15, Math.round(attempt.score / 3)),
+      };
+    });
+  }, []);
+
   const addFlashcards = useCallback((cards: Flashcard[]) => {
     setState((prev) => ({
       ...prev,
@@ -399,7 +518,49 @@ export function useWissenStore() {
 
   const resetAllData = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
+    void clearMaterialsFromIdb();
+    try {
+      sessionStorage.removeItem(SESSION_KEYS_STORAGE);
+    } catch {
+      // ignore
+    }
     setState(loadInitialState());
+  }, []);
+
+  const getSanitizedSnapshot = useCallback((): PersistedState => {
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        adminKeys: {},
+        geminiApiKey: '',
+      },
+    };
+  }, [state]);
+
+  const hydrateFromSnapshot = useCallback((snapshot: Partial<PersistedState>) => {
+    setState((prev) => {
+      const mergedPlan = snapshot.studyPlan || prev.studyPlan;
+      const mergedCourses =
+        Array.isArray(snapshot.savedCourses) && snapshot.savedCourses.length > 0
+          ? snapshot.savedCourses
+          : [mergedPlan];
+      return {
+        ...prev,
+        ...snapshot,
+        studyPlan: mergedPlan,
+        savedCourses: mergedCourses,
+        feynmanAttempts: Array.isArray(snapshot.feynmanAttempts)
+          ? snapshot.feynmanAttempts
+          : prev.feynmanAttempts || [],
+        settings: {
+          ...prev.settings,
+          ...(snapshot.settings || {}),
+          adminKeys: prev.settings.adminKeys,
+          geminiApiKey: prev.settings.geminiApiKey,
+        },
+      };
+    });
   }, []);
 
   // Computed metrics
@@ -457,6 +618,7 @@ export function useWissenStore() {
     toggleStudyTask,
     addQuestions,
     recordQuizAttempt,
+    recordFeynmanAttempt,
     addFlashcards,
     rateFlashcard,
     deleteFlashcard,
@@ -466,5 +628,7 @@ export function useWissenStore() {
     appendChatMessages,
     clearChat,
     resetAllData,
+    getSanitizedSnapshot,
+    hydrateFromSnapshot,
   };
 }

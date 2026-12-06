@@ -49,10 +49,63 @@ function sanitizeForSpeech(text: string): string {
   return text
     // Strip emojis & pictographs so SSML never chokes on surrogate pairs
     .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, ' ')
-    .replace(/[<>&"']/g, ' ')
+    // Normalize curly apostrophes to straight apostrophes so contractions stay natural ("don't", "it's")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[<>&"]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 900);
+}
+
+/**
+ * SSRF guard for optional Kaggle/custom TTS worker URLs.
+ * Only permits public HTTPS origins without credentials or private/loopback hosts.
+ */
+export function validateSafeTtsUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.startsWith('fe80:') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd')
+    ) {
+      return null;
+    }
+
+    // Block raw IPv4 private/loopback/link-local/metadata ranges
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+      if (
+        a === 0 ||
+        a === 10 ||
+        a === 127 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        (a === 100 && b >= 64 && b <= 127)
+      ) {
+        return null;
+      }
+    }
+
+    return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -131,17 +184,18 @@ export async function synthesizeBestNeuralSpeech(params: {
     params.voice && params.voice in EDGE_VOICE_MAP ? params.voice : 'Zephyr'
   ) as VoxaVoiceId;
 
-  // 1. Optional Kaggle GPU Worker
-  const kaggleUrl = (
+  // 1. Optional Kaggle GPU Worker (SSRF-validated HTTPS origin only)
+  const rawKaggleUrl = (
     params.kaggleTtsUrl ||
     params.env.KAGGLE_TTS_URL ||
     ''
   ).trim();
+  const kaggleUrl = rawKaggleUrl ? validateSafeTtsUrl(rawKaggleUrl) : null;
   if (kaggleUrl) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
     try {
-      const r = await fetch(`${kaggleUrl.replace(/\/+$/, '')}/tts`, {
+      const r = await fetch(`${kaggleUrl}/tts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

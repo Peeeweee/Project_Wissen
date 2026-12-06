@@ -32,6 +32,12 @@ export interface StudyPlan {
   summary: string;
 }
 
+export type MistakeTag =
+  | 'content-gap'
+  | 'misread'
+  | 'changed-answer'
+  | 'time-pressure';
+
 export interface QuizQuestion {
   id: string;
   courseId?: string;
@@ -42,6 +48,9 @@ export interface QuizQuestion {
   options: string[];
   correctIndex: number;
   explanation: string;
+  optionRationales?: string[];
+  sourceQuote?: string;
+  sourcePageOrSection?: string;
   hint?: string;
 }
 
@@ -55,6 +64,19 @@ export interface QuizAttempt {
   scorePercent: number;
   durationSeconds: number;
   missedTopics: string[];
+  flaggedQuestionIds?: string[];
+  mistakeBreakdown?: Partial<Record<MistakeTag, number>>;
+  createdAt: string;
+}
+
+export interface FeynmanAttempt {
+  id: string;
+  courseId?: string;
+  topic: string;
+  score: number;
+  verdict: string;
+  nailedPoints: string[];
+  missedPoints: string[];
   createdAt: string;
 }
 

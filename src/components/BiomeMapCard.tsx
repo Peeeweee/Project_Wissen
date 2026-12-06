@@ -1,7 +1,55 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BookOpen, Check, Layers, Star } from 'lucide-react';
 import type { StudyDay, StudyTask, TutorAttitudeId } from '../types';
 import { VoxaMascot } from './VoxaMascot';
+
+const TERRAIN_FALLBACK_EMOJI: Record<TerrainStyle, string> = {
+  dunes: '🏜️',
+  hills: '⛰️',
+  waves: '🌊',
+  peaks: '🏔️',
+  crystals: '💎',
+  clouds: '☁️',
+  reef: '🏝️',
+  skyline: '🌃',
+  temple: '⛩️',
+  sakura: '🌸',
+  volcano: '🌋',
+  glacier: '❄️',
+};
+
+const BiomeArtImage: React.FC<{
+  src: string;
+  alt: string;
+  fallbackEmoji: string;
+  className: string;
+  fallbackClassName?: string;
+  ariaHidden?: boolean;
+}> = ({ src, alt, fallbackEmoji, className, fallbackClassName, ariaHidden }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span
+        aria-hidden={ariaHidden}
+        role={ariaHidden ? undefined : 'img'}
+        aria-label={ariaHidden ? undefined : alt}
+        className={fallbackClassName || 'text-3xl leading-none select-none'}
+      >
+        {fallbackEmoji}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      aria-hidden={ariaHidden}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  );
+};
 
 const FLUENT_3D =
   'https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/';
@@ -634,12 +682,14 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
               </div>
             </div>
 
-            {/* 3D Fluent Unit Emblem */}
+            {/* 3D Fluent Unit Emblem (with offline emoji fallback) */}
             <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0 shadow-xs">
-              <img
+              <BiomeArtImage
                 src={world.badgeLogo}
                 alt={world.name}
+                fallbackEmoji={TERRAIN_FALLBACK_EMOJI[world.terrain]}
                 className="w-9 h-9 object-contain drop-shadow-md"
+                fallbackClassName="text-2xl leading-none select-none"
               />
             </div>
           </div>
@@ -648,7 +698,7 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
           <div className="w-full h-3 rounded-full bg-black/25 overflow-hidden p-0.5">
             <div
               className={`h-full rounded-full ${world.progressFill} transition-all duration-500`}
-              style={{ width: `${Math.max(8, pct)}%` }}
+              style={{ width: `${pct > 0 ? Math.max(8, pct) : 0}%` }}
             />
           </div>
         </button>
@@ -665,11 +715,15 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
         </div>
 
         {/* Floating Secondary 3D Scenery Accent */}
-        <img
+        <BiomeArtImage
           src={world.accentLogo}
           alt=""
-          aria-hidden="true"
+          ariaHidden
+          fallbackEmoji={TERRAIN_FALLBACK_EMOJI[world.terrain]}
           className={`absolute top-6 w-11 h-11 sm:w-13 sm:h-13 object-contain drop-shadow-md opacity-90 animate-float-gentle pointer-events-none select-none z-10 ${
+            flipSide ? 'left-6 sm:left-10' : 'right-6 sm:right-10'
+          }`}
+          fallbackClassName={`absolute top-6 text-3xl opacity-85 animate-float-gentle pointer-events-none select-none z-10 ${
             flipSide ? 'left-6 sm:left-10' : 'right-6 sm:right-10'
           }`}
         />
@@ -680,10 +734,12 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
             flipSide ? 'left-4 sm:left-8' : 'right-4 sm:right-8'
           }`}
         >
-          <img
+          <BiomeArtImage
             src={world.sceneryLogo}
             alt={world.name}
+            fallbackEmoji={TERRAIN_FALLBACK_EMOJI[world.terrain]}
             className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-lg -mb-5 animate-float-gentle pointer-events-none select-none"
+            fallbackClassName="text-5xl drop-shadow-lg -mb-2 animate-float-gentle pointer-events-none select-none"
           />
           <button
             type="button"

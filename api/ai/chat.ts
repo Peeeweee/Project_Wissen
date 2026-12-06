@@ -1,4 +1,5 @@
 import { runAiChat, type ChatPayload } from '../_lib/aiEngine.js';
+import { checkRateLimit, getClientIpFromHeaders } from '../_lib/rateLimit.js';
 
 export const config = {
   runtime: 'edge',
@@ -10,6 +11,21 @@ export default async function handler(req: Request): Promise<Response> {
       status: 405,
       headers: { 'Content-Type': 'application/json' },
     });
+  }
+
+  const ip = getClientIpFromHeaders(req.headers);
+  const rl = checkRateLimit({ key: `chat:${ip}`, limit: 45, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return new Response(
+      JSON.stringify({ error: 'Rate limit reached. Please retry in a few seconds.' }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': String(rl.retryAfterSeconds),
+        },
+      }
+    );
   }
 
   try {

@@ -16,9 +16,14 @@ import {
 } from 'lucide-react';
 import { resolveCourseLogo } from '../data/courseLogos';
 import { EXAM_PACKS, type ExamPack } from '../data/examPacks';
-import { TUTOR_ATTITUDES, TUTOR_LANGUAGES } from '../data/tutorAttitudes';
+import {
+  getRecommendedVoiceForLanguage,
+  TUTOR_ATTITUDES,
+  TUTOR_LANGUAGES,
+} from '../data/tutorAttitudes';
 import {
   analyzeStudyMaterial,
+  fetchYoutubeLectureNotes,
   generateQuizQuestions,
   generateStudyPlan,
   scanPhotoNotes,
@@ -35,6 +40,7 @@ import type {
 } from '../types';
 import { Loading3DOverlay } from './Loading3DOverlay';
 import { VoxaMascot } from './VoxaMascot';
+import { WissenLogo } from './WissenLogo';
 
 interface OnboardingViewProps {
   settings: AppSettings;
@@ -81,11 +87,18 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   } | null>(null);
   const [loadingStep, setLoadingStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [packQuery, setPackQuery] = useState('');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
 
   // Journey Structure Customization (full user liberty)
   const [unitCount, setUnitCount] = useState(5);
   const [tasksPerUnit, setTasksPerUnit] = useState(3);
   const [questionsPerQuiz, setQuestionsPerQuiz] = useState(5);
+  const [examDate, setExamDate] = useState(() =>
+    new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10)
+  );
+  const [targetScore, setTargetScore] = useState('90%+');
+  const [dailyMinutes, setDailyMinutes] = useState(30);
   const [showUnitTopics, setShowUnitTopics] = useState(false);
   const [customUnitTopics, setCustomUnitTopics] = useState<string[]>(
     Array(5).fill('')
@@ -150,17 +163,11 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     const patch: Partial<AppSettings> = {
       tutorAttitude: attitude,
       tutorLanguage: language,
+      voxaVoice: getRecommendedVoiceForLanguage(language, settings.voxaVoice),
       customAttitude: customAttitude.trim(),
       activeExam: pack.plan.examName,
       hasOnboarded: true,
     };
-    if (
-      (language === 'taglish' || language === 'tagalog' || language === 'conyo') &&
-      settings.voxaVoice !== 'Blessica' &&
-      settings.voxaVoice !== 'Angelo'
-    ) {
-      patch.voxaVoice = 'Blessica';
-    }
     onUpdateSettings(patch);
     onComplete({
       plan: pack.plan,
@@ -182,12 +189,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       ...settings,
       tutorAttitude: attitude,
       tutorLanguage: language,
-      voxaVoice:
-        (language === 'taglish' || language === 'tagalog' || language === 'conyo') &&
-        settings.voxaVoice !== 'Blessica' &&
-        settings.voxaVoice !== 'Angelo'
-          ? 'Blessica'
-          : settings.voxaVoice,
+      voxaVoice: getRecommendedVoiceForLanguage(language, settings.voxaVoice),
       customAttitude: customAttitude.trim(),
       activeExam: finalTopic,
       hasOnboarded: true,
@@ -217,9 +219,9 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       }
 
       setLoadingStep(`Creating your ${unitCount}-unit ${finalTopic} biome map...`);
-      const examDate = new Date(Date.now() + 14 * 86400000)
-        .toISOString()
-        .slice(0, 10);
+      const safeExamDate =
+        examDate ||
+        new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10);
 
       const cleanedUnitTopics = customUnitTopics.slice(0, unitCount);
       const firstCustomTopic = cleanedUnitTopics[0]?.trim() || finalTopic;
@@ -228,9 +230,9 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         generateStudyPlan({
           settings: updatedSettings,
           examName: finalTopic,
-          targetScore: '90%+',
-          examDate,
-          dailyMinutes: 30,
+          targetScore: targetScore.trim() || '90%+',
+          examDate: safeExamDate,
+          dailyMinutes,
           materialContext: uploadedFile?.text,
           unitCount,
           tasksPerUnit,
@@ -262,8 +264,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         questions: taggedQuestions,
         material: savedMaterial,
       });
-    } catch {
-      onComplete({});
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `Could not build your study roadmap right now: ${err.message}. Please retry or pick an Instant Exam Pack.`
+          : 'Could not build your study roadmap right now. Please retry or pick an Instant Exam Pack.'
+      );
     } finally {
       setLoadingStep(null);
     }
@@ -292,9 +298,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       {/* Top Studio Header — Full-Width Responsive */}
       <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 border-b-2 border-indigo-800 flex items-center justify-center text-white">
-            <Sparkles className="w-4 h-4" />
-          </div>
+          <WissenLogo className="w-9 h-9 rounded-xl shadow-sm" />
           <div>
             <div className="font-display font-extrabold text-lg leading-none">
               Wissen Studio
@@ -360,7 +364,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,.txt,.md"
+              accept=".pdf,.docx,.pptx,.txt,.md"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void handleFileObject(f);
@@ -405,10 +409,10 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 </div>
                 <div>
                   <div className="font-display font-bold text-sm">
-                    Drag &amp; drop your PDF or Photo here
+                    Drag &amp; drop PDF, PowerPoint, Word, or Photo
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Supports PDF, TXT, Markdown, or photos of textbook/handwritten notes
+                    Supports PDF, PPTX slides, DOCX handouts, TXT/MD, or textbook photos
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2 pt-1">
@@ -418,7 +422,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                     className="btn-3d px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border-2 border-b-3 border-stone-200 dark:border-slate-700 text-xs font-extrabold flex items-center gap-1.5 hover:border-indigo-400"
                   >
                     <FileUp className="w-3.5 h-3.5 text-indigo-500" />
-                    Browse PDF / Notes
+                    Browse PDF / PPTX / DOCX
                   </button>
                   <button
                     type="button"
@@ -432,6 +436,53 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               </div>
             )}
           </div>
+
+          {/* YouTube Lecture URL Importer */}
+          {!uploadedFile && (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="url"
+                value={youtubeUrl}
+                onChange={(e) => setYoutubeUrl(e.target.value)}
+                placeholder="Or paste a YouTube lecture link (e.g., https://youtu.be/...)"
+                className={`flex-1 px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                  settings.darkMode
+                    ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500'
+                    : 'bg-stone-50 border-stone-200 text-slate-900 placeholder-slate-400'
+                }`}
+              />
+              <button
+                type="button"
+                disabled={!youtubeUrl.trim() || Boolean(loadingStep)}
+                onClick={async () => {
+                  setError(null);
+                  setLoadingStep('Importing YouTube lecture transcript...');
+                  try {
+                    const yt = await fetchYoutubeLectureNotes(youtubeUrl);
+                    setUploadedFile({
+                      title: yt.title,
+                      fileName: `YouTube: ${yt.title}`,
+                      fileType: 'txt',
+                      text: yt.content,
+                    });
+                    if (!topic.trim()) setTopic(yt.title);
+                    setYoutubeUrl('');
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Could not load YouTube transcript.'
+                    );
+                  } finally {
+                    setLoadingStep(null);
+                  }
+                }}
+                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-extrabold shrink-0"
+              >
+                Import YouTube
+              </button>
+            </div>
+          )}
 
           {/* Topic Input */}
           <div className="space-y-1.5">
@@ -669,6 +720,81 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               </div>
             </div>
 
+            {/* Exam Date, Target Score & Daily Goal */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div
+                className={`rounded-2xl border p-3 ${
+                  settings.darkMode
+                    ? 'bg-[#131826] border-slate-800'
+                    : 'bg-white border-stone-200/90'
+                }`}
+              >
+                <label className="text-[11px] font-extrabold block mb-1">
+                  Exam Date
+                </label>
+                <input
+                  type="date"
+                  value={examDate}
+                  onChange={(e) => setExamDate(e.target.value)}
+                  className={`w-full text-xs font-semibold px-2.5 py-1.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                    settings.darkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-100'
+                      : 'bg-stone-50 border-stone-200 text-slate-800'
+                  }`}
+                />
+              </div>
+
+              <div
+                className={`rounded-2xl border p-3 ${
+                  settings.darkMode
+                    ? 'bg-[#131826] border-slate-800'
+                    : 'bg-white border-stone-200/90'
+                }`}
+              >
+                <label className="text-[11px] font-extrabold block mb-1">
+                  Target Score
+                </label>
+                <input
+                  type="text"
+                  value={targetScore}
+                  onChange={(e) => setTargetScore(e.target.value)}
+                  placeholder="e.g., 90%+ or Topnotcher"
+                  className={`w-full text-xs font-semibold px-2.5 py-1.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                    settings.darkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-100'
+                      : 'bg-stone-50 border-stone-200 text-slate-800'
+                  }`}
+                />
+              </div>
+
+              <div
+                className={`rounded-2xl border p-3 ${
+                  settings.darkMode
+                    ? 'bg-[#131826] border-slate-800'
+                    : 'bg-white border-stone-200/90'
+                }`}
+              >
+                <label className="text-[11px] font-extrabold block mb-1">
+                  Daily Study Goal
+                </label>
+                <select
+                  value={dailyMinutes}
+                  onChange={(e) => setDailyMinutes(Number(e.target.value))}
+                  className={`w-full text-xs font-semibold px-2.5 py-1.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                    settings.darkMode
+                      ? 'bg-slate-800 border-slate-700 text-slate-100'
+                      : 'bg-stone-50 border-stone-200 text-slate-800'
+                  }`}
+                >
+                  <option value={15}>15 min / day (Light)</option>
+                  <option value={30}>30 min / day (Balanced)</option>
+                  <option value={45}>45 min / day (Board Prep)</option>
+                  <option value={60}>60 min / day (Intensive)</option>
+                  <option value={90}>90 min / day (Lock-In)</option>
+                </select>
+              </div>
+            </div>
+
             {/* Collapsible Per-Unit Specific Topics Drawer */}
             <div className="pt-2 border-t border-stone-200/70 dark:border-slate-800">
               <button
@@ -801,15 +927,35 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             <div className="flex items-center justify-between">
               <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                 <Zap className="w-4 h-4 fill-current" />
-                1-Click Instant Exam Packs
+                PRC TOS &amp; Exam Directory
               </div>
               <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
                 0ms Start
               </span>
             </div>
 
-            <div className="space-y-2.5">
-              {EXAM_PACKS.map((pack) => (
+            <input
+              type="search"
+              value={packQuery}
+              onChange={(e) => setPackQuery(e.target.value)}
+              placeholder="Search PNLE, LET, PLE, NMAT, CPALE, CLE..."
+              className={`w-full px-3 py-2 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                settings.darkMode
+                  ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500'
+                  : 'bg-stone-50 border-stone-200 text-slate-900 placeholder-slate-400'
+              }`}
+            />
+
+            <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+              {EXAM_PACKS.filter((p) => {
+                const q = packQuery.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  p.title.toLowerCase().includes(q) ||
+                  p.subtitle.toLowerCase().includes(q) ||
+                  p.plan.examName.toLowerCase().includes(q)
+                );
+              }).map((pack) => (
                 <button
                   key={pack.id}
                   type="button"

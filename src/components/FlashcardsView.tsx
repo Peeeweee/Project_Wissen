@@ -6,9 +6,11 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Download,
   FileUp,
   Filter,
   Gamepad2,
+  Headphones,
   Layers,
   Lightbulb,
   Loader2,
@@ -16,6 +18,7 @@ import {
   Plus,
   RotateCw,
   Search,
+  Share2,
   Shuffle,
   SlidersHorizontal,
   Sparkles,
@@ -24,6 +27,12 @@ import {
   X,
 } from 'lucide-react';
 import { resolveCourseLogo } from '../data/courseLogos';
+import {
+  exportFlashcardsToAnkiTsv,
+  exportFlashcardsToCsv,
+} from '../services/exportService';
+import { createShareableDeckLink } from '../services/shareService';
+import { applySm2Rating } from '../store/useWissenStore';
 import { TUTOR_LANGUAGES } from '../data/tutorAttitudes';
 import {
   generateFlashcards,
@@ -35,8 +44,10 @@ import {
   importStudyFileToFlashcards,
   type ImportedDeckResult,
 } from '../services/quizImporter';
+import { CommuteAudioMode } from './CommuteAudioMode';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import { GamifiedArena } from './GamifiedArena';
+import { RichContent } from './RichContent';
 import type {
   AppSettings,
   Flashcard,
@@ -99,8 +110,9 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   onAskVoxaCard,
   onClearInitialIntent,
 }) => {
-  const [subTab, setSubTab] = useState<'review' | 'mc' | 'game' | 'browse'>('review');
+  const [subTab, setSubTab] = useState<'review' | 'mc' | 'game' | 'commute' | 'browse'>('review');
   const [flipped, setFlipped] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [sessionReviewed, setSessionReviewed] = useState(0);
 
   // Smart File / Quiz PDF / OCR Importer state
@@ -337,15 +349,19 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
       return mapped;
     }
 
-    const fallbackDistractors = [
-      'Occurs exclusively in the extracellular matrix without enzymes.',
-      'Requires direct ATP hydrolysis before any substrate binding.',
-      'Applies only to prokaryotic organisms under anaerobic pressure.',
-    ];
-    const otherBacks = flashcards
-      .filter((c) => c.id !== mcCard.id && c.back !== mcCard.back)
-      .map((c) => c.back);
-    const distractors = [...otherBacks, ...fallbackDistractors].slice(0, 3);
+    // Scope distractors strictly to the active course/topic deck so unrelated subjects never leak in
+    const otherBacks = Array.from(
+      new Set(
+        filteredFlashcards
+          .filter(
+            (c) =>
+              c.id !== mcCard.id &&
+              c.back.trim().toLowerCase() !== mcCard.back.trim().toLowerCase()
+          )
+          .map((c) => c.back.trim())
+      )
+    );
+    const distractors = otherBacks.slice(0, 3);
     const combined = [
       { text: mcCard.back, isCorrect: true },
       ...distractors.map((t) => ({ text: t, isCorrect: false })),
@@ -356,7 +372,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
         ((a.text.length * 7 + (mcIdx + mcShuffleSeed) * 13) % 19) -
         ((b.text.length * 7 + (mcIdx + mcShuffleSeed) * 13) % 19)
     );
-  }, [mcCard, flashcards, mcIdx, mcShuffleSeed]);
+  }, [mcCard, filteredFlashcards, mcIdx, mcShuffleSeed]);
 
   // Keyboard shortcuts in Review mode: Space to flip, 1-4 to rate
   useEffect(() => {
@@ -585,6 +601,84 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
             <FileUp className="w-4 h-4 text-indigo-500" />
             Import Quiz / OCR
           </button>
+          {filteredFlashcards.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  exportFlashcardsToAnkiTsv(
+                    filteredFlashcards,
+                    selectedCourseObj?.examName || examName
+                  )
+                }
+                title="Download Anki-ready tab-separated deck (.txt)"
+                className={`px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
+                  darkMode
+                    ? 'border-slate-700 hover:bg-slate-800'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-500" />
+                Anki
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  exportFlashcardsToCsv(
+                    filteredFlashcards,
+                    selectedCourseObj?.examName || examName
+                  )
+                }
+                title="Download deck as CSV (Excel / Sheets / Quizlet)"
+                className={`px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
+                  darkMode
+                    ? 'border-slate-700 hover:bg-slate-800'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                <Download className="w-3.5 h-3.5 text-sky-500" />
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await createShareableDeckLink({
+                    creatorName: settings.studentName || 'Wissen Scholar',
+                    title: selectedCourseObj?.examName || examName,
+                    examName: selectedCourseObj?.examName || examName,
+                    cards: filteredFlashcards,
+                  });
+                  try {
+                    await navigator.clipboard.writeText(res.url);
+                    setShareCopied(true);
+                    window.setTimeout(() => setShareCopied(false), 2500);
+                  } catch {
+                    window.prompt('Copy this shareable deck link:', res.url);
+                  }
+                }}
+                title="Copy 1-click shareable deck link for friends & study groups"
+                className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                  shareCopied
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                    : darkMode
+                    ? 'border-slate-700 hover:bg-slate-800'
+                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                }`}
+              >
+                {shareCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    Link Copied!
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5 text-violet-500" />
+                    Share Deck
+                  </>
+                )}
+              </button>
+            </>
+          )}
           <button
             onClick={() => {
               setShowManualAdd((s) => !s);
@@ -1188,6 +1282,17 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
             Game Arena
           </button>
           <button
+            onClick={() => setSubTab('commute')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-1 ${
+              subTab === 'commute'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+            }`}
+          >
+            <Headphones className="w-3.5 h-3.5" />
+            Commute Audio
+          </button>
+          <button
             onClick={() => setSubTab('browse')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
               subTab === 'browse'
@@ -1442,6 +1547,17 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Commute Hands-Free Audio Flashcard Drill */}
+      {subTab === 'commute' && (
+        <CommuteAudioMode
+          cards={filteredFlashcards}
+          examName={selectedCourseObj?.examName || examName}
+          settings={settings}
+          darkMode={darkMode}
+          onRateFlashcard={onRateFlashcard}
+        />
+      )}
 
       {/* Gamified Study Arena Mode */}
       {subTab === 'game' && (
@@ -1723,9 +1839,9 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                         </div>
 
                         <div className="my-auto py-6 text-center">
-                          <p className="font-display font-extrabold text-xl sm:text-2xl leading-snug">
-                            {activeCard.front}
-                          </p>
+                          <div className="font-display font-extrabold text-xl sm:text-2xl leading-snug">
+                            <RichContent content={activeCard.front} />
+                          </div>
                         </div>
 
                         <div className="text-center text-xs font-semibold text-slate-400 flex items-center justify-center gap-1.5">
@@ -1755,13 +1871,13 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                         </div>
 
                         <div className="my-auto py-4 space-y-4 text-center">
-                          <p className="text-base sm:text-lg font-semibold leading-relaxed">
-                            {activeCard.back}
-                          </p>
+                          <div className="text-base sm:text-lg font-semibold leading-relaxed">
+                            <RichContent content={activeCard.back} />
+                          </div>
                           {activeCard.mnemonic && (
                             <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-100/80 dark:bg-amber-500/15 border border-amber-200/80 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs font-semibold">
                               <Lightbulb className="w-4 h-4 shrink-0 text-amber-500" />
-                              <span>{activeCard.mnemonic}</span>
+                              <RichContent content={activeCard.mnemonic} inline />
                             </div>
                           )}
                         </div>
@@ -1794,34 +1910,50 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
               {flipped ? (
                 <div className="space-y-2">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <button
-                      onClick={() => handleRate('again')}
-                      className="btn-3d p-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border-2 border-b-4 border-rose-500/30 text-rose-700 dark:text-rose-300 font-extrabold text-xs flex flex-col items-center gap-0.5 transition-all"
-                    >
-                      <span>1 • Again</span>
-                      <span className="text-[10px] opacity-75 font-semibold">10 min</span>
-                    </button>
-                    <button
-                      onClick={() => handleRate('hard')}
-                      className="btn-3d p-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border-2 border-b-4 border-amber-500/30 text-amber-800 dark:text-amber-300 font-extrabold text-xs flex flex-col items-center gap-0.5 transition-all"
-                    >
-                      <span>2 • Hard</span>
-                      <span className="text-[10px] opacity-75 font-semibold">1–3 days</span>
-                    </button>
-                    <button
-                      onClick={() => handleRate('good')}
-                      className="btn-3d p-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border-2 border-b-4 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs flex flex-col items-center gap-0.5 transition-all"
-                    >
-                      <span>3 • Good</span>
-                      <span className="text-[10px] opacity-75 font-semibold">1–6 days</span>
-                    </button>
-                    <button
-                      onClick={() => handleRate('easy')}
-                      className="btn-3d p-3 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border-2 border-b-4 border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-extrabold text-xs flex flex-col items-center gap-0.5 transition-all"
-                    >
-                      <span>4 • Easy</span>
-                      <span className="text-[10px] opacity-75 font-semibold">3–9 days</span>
-                    </button>
+                    {(
+                      [
+                        {
+                          rating: 'again' as const,
+                          label: '1 • Again',
+                          cls: 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/30 text-rose-700 dark:text-rose-300',
+                        },
+                        {
+                          rating: 'hard' as const,
+                          label: '2 • Hard',
+                          cls: 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-800 dark:text-amber-300',
+                        },
+                        {
+                          rating: 'good' as const,
+                          label: '3 • Good',
+                          cls: 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/30 text-emerald-700 dark:text-emerald-300',
+                        },
+                        {
+                          rating: 'easy' as const,
+                          label: '4 • Easy',
+                          cls: 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/30 text-indigo-700 dark:text-indigo-300',
+                        },
+                      ]
+                    ).map(({ rating, label, cls }) => {
+                      const preview = applySm2Rating(activeCard, rating);
+                      const intervalText =
+                        preview.intervalDays === 0
+                          ? '10 min'
+                          : preview.intervalDays === 1
+                          ? '1 day'
+                          : `${preview.intervalDays} days`;
+                      return (
+                        <button
+                          key={rating}
+                          onClick={() => handleRate(rating)}
+                          className={`btn-3d p-3 rounded-2xl border-2 border-b-4 font-extrabold text-xs flex flex-col items-center gap-0.5 transition-all ${cls}`}
+                        >
+                          <span>{label}</span>
+                          <span className="text-[10px] opacity-75 font-semibold">
+                            {intervalText}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="text-center text-[11px] text-slate-400 hidden sm:block">
                     Shortcuts: Space to flip • 1 Again • 2 Hard • 3 Good • 4 Easy

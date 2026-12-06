@@ -8,6 +8,7 @@ import {
 import { transcribeWithWhisper } from '../api/_lib/voiceEngine';
 import { synthesizeBestNeuralSpeech } from '../api/_lib/ttsNodeEngine';
 import { runVisionExtract } from '../api/ai/vision';
+import { fetchYoutubeTranscript } from '../api/ai/youtube';
 
 async function readBuffer(req: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -109,9 +110,15 @@ export function aiProxyPlugin(): Plugin {
               res.end(JSON.stringify({ error: 'Audio file is required' }));
               return;
             }
+            const langField = formData.get('language');
+            const languageHint =
+              typeof langField === 'string' && langField.trim()
+                ? langField.trim()
+                : undefined;
             const text = await transcribeWithWhisper({
               audioBlob: audio,
               fileName: 'recording.webm',
+              languageHint,
               env,
             });
             res.statusCode = 200;
@@ -147,6 +154,28 @@ export function aiProxyPlugin(): Plugin {
             res.end(
               JSON.stringify({
                 error: err instanceof Error ? err.message : 'Vision scan failed',
+              })
+            );
+          }
+          return;
+        }
+
+        if (url === '/api/ai/youtube' && req.method === 'POST') {
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const raw = (await readBuffer(req)).toString('utf8');
+            const body = JSON.parse(raw) as { url?: string };
+            const result = await fetchYoutubeTranscript(body.url || '');
+            res.statusCode = 200;
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(
+              JSON.stringify({
+                error:
+                  err instanceof Error
+                    ? err.message
+                    : 'Could not fetch YouTube transcript',
               })
             );
           }

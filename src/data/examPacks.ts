@@ -552,4 +552,377 @@ export const EXAM_PACKS: ExamPack[] = [
       ),
     ],
   },
+  {
+    id: 'ple-medicine',
+    emoji: '⚕️',
+    title: 'PLE Physician Licensure (PRC TOS)',
+    subtitle: 'Biochem, Patho, Pharma, IM, OB-Gyn & Surgery',
+    plan: {
+      id: 'pack-ple',
+      examName: 'PLE — Physician Licensure Exam (PRC TOS)',
+      targetScore: '85%+ (No subject < 60%)',
+      examDate: futureDate(30),
+      dailyMinutes: 60,
+      createdAt: nowIso(),
+      summary:
+        'PRC Table of Specifications aligned board review spanning Basic Sciences (Anatomy, Biochem, Physio, Patho, Micro, Pharma) and Clinical Sciences (IM, Surgery, Pedia, OB-Gyn, PrevMed, Legal Med).',
+      days: [
+        {
+          id: 'ple-d1',
+          dayNumber: 1,
+          label: 'Unit 1 — Pharmacology & Pathology High-Yield',
+          focusTopic: 'Autonomic Drugs & Cell Injury',
+          tasks: [
+            {
+              id: 'ple-t1',
+              title: 'Autonomic & Cardiovascular Pharmacology Drill',
+              topic: 'Pharmacology',
+              durationMinutes: 20,
+              type: 'quiz',
+              completed: false,
+            },
+            {
+              id: 'ple-t2',
+              title: 'Pathognomonic Findings Flashcards',
+              topic: 'Pathology',
+              durationMinutes: 15,
+              type: 'flashcards',
+              completed: false,
+            },
+          ],
+        },
+        {
+          id: 'ple-d2',
+          dayNumber: 2,
+          label: 'Unit 2 — Internal Medicine & OB-Gyn',
+          focusTopic: 'Cardiology, Endocrine & Maternal Emergencies',
+          tasks: [
+            {
+              id: 'ple-t3',
+              title: 'Internal Medicine Clinical Vignettes',
+              topic: 'Internal Medicine',
+              durationMinutes: 25,
+              type: 'quiz',
+              completed: false,
+            },
+          ],
+        },
+      ],
+    },
+    questions: [
+      {
+        id: 'ple-q1',
+        topic: 'Pharmacology',
+        difficulty: 'hard',
+        question:
+          'A 62-year-old male with hypertension and benign prostatic hyperplasia (BPH) is started on an antihypertensive that relaxes both vascular smooth muscle and prostatic stroma. Which drug fits this profile?',
+        options: ['Prazosin', 'Propranolol', 'Losartan', 'Amlodipine'],
+        correctIndex: 0,
+        explanation:
+          'Prazosin is a selective $\\alpha_1$-adrenergic antagonist that causes vasodilation (lowering BP) and relaxes smooth muscle in the bladder neck/prostate.',
+        optionRationales: [
+          'Correct: Selective alpha-1 blockade lowers BP and relieves BPH urinary obstruction.',
+          'Non-selective beta-blocker; does not relax prostatic smooth muscle.',
+          'ARB; lowers BP via AT1 blockade without direct BPH relief.',
+          'Dihydropyridine CCB; dilates arterioles but does not target alpha-1 receptors in the prostate.',
+        ],
+        hint: 'Think of selective $\\alpha_1$-blockers ending in "-zosin".',
+      },
+      {
+        id: 'ple-q2',
+        topic: 'Pathology',
+        difficulty: 'medium',
+        question:
+          'Which histologic finding is pathognomonic for Rheumatic Heart Disease?',
+        options: [
+          'Aschoff bodies with Anitschkow cells',
+          'Negri bodies in Purkinje cells',
+          'Councilman bodies in hepatocytes',
+          'Lewy bodies in substantia nigra',
+        ],
+        correctIndex: 0,
+        explanation:
+          'Aschoff bodies (foci of fibrinoid necrosis surrounded by lymphocytes and caterpillar-like Anitschkow macrophages) are pathognomonic for rheumatic fever/heart disease.',
+        optionRationales: [
+          'Correct: Classic granulomatous myocardial lesion of Rheumatic Heart Disease.',
+          'Pathognomonic for Rabies viral infection.',
+          'Apoptotic hepatocytes seen in Yellow Fever and viral hepatitis.',
+          'Alpha-synuclein inclusions seen in Parkinson disease.',
+        ],
+      },
+      {
+        id: 'ple-q3',
+        topic: 'Internal Medicine',
+        difficulty: 'hard',
+        question:
+          'A patient presents with severe tearing chest pain radiating to the back, BP 190/110 mmHg in the right arm and 145/85 mmHg in the left arm. What is the FIRST-LINE IV medication to reduce aortic wall shear stress?',
+        options: [
+          'IV Esmolol (beta-blocker)',
+          'IV Nitroprusside alone',
+          'IV Heparin infusion',
+          'Sublingual nitroglycerin',
+        ],
+        correctIndex: 0,
+        explanation:
+          'In acute aortic dissection, always administer an IV beta-blocker (esmolol or labetalol) FIRST to reduce heart rate ($<60$ bpm) and $dP/dt$ shear stress before adding vasodilators.',
+        optionRationales: [
+          'Correct: Lowers HR and shear stress first; prevents reflex tachycardia.',
+          'Vasodilator alone triggers reflex tachycardia, worsening aortic tearing.',
+          'Anticoagulation is contraindicated in acute aortic dissection.',
+          'Does not adequately control heart rate or shear stress.',
+        ],
+      },
+    ],
+    flashcards: [
+      mkCard(
+        'ple-fc1',
+        'Internal Medicine',
+        'What is the classic triad of Cardiac Tamponade (Beck’s Triad)?',
+        'Hypotension, Jugular Venous Distension (JVD), and Muffled Heart Sounds.',
+        '3 Ds: Distant heart sounds, Distended neck veins, Decreased BP!'
+      ),
+    ],
+  },
+  {
+    id: 'nmat-med',
+    emoji: '🔬',
+    title: 'NMAT Medical Admission (PH)',
+    subtitle: 'Quantitative, Physics, Chemistry, Bio & Social Sci',
+    plan: {
+      id: 'pack-nmat',
+      examName: 'NMAT — National Medical Admission Test',
+      targetScore: '90+ Percentile Rank',
+      examDate: futureDate(28),
+      dailyMinutes: 45,
+      createdAt: nowIso(),
+      summary:
+        'High-speed NMAT prep targeting 90+ PR across Part 1 (Verbal, Inductive, Quantitative, Perceptual) and Part 2 (Biology, Physics, Social Science, Chemistry).',
+      days: [
+        {
+          id: 'nmat-d1',
+          dayNumber: 1,
+          label: 'Unit 1 — Physics & Quantitative Speed',
+          focusTopic: 'Kinematics, Circuits & Algebra',
+          tasks: [
+            {
+              id: 'nmat-t1',
+              title: 'Physics Formulas & Circuits Speed Drill',
+              topic: 'Physics',
+              durationMinutes: 15,
+              type: 'quiz',
+              completed: false,
+            },
+            {
+              id: 'nmat-t2',
+              title: 'High-Yield NMAT Equations Cards',
+              topic: 'Physics & Chemistry',
+              durationMinutes: 12,
+              type: 'flashcards',
+              completed: false,
+            },
+          ],
+        },
+      ],
+    },
+    questions: [
+      {
+        id: 'nmat-q1',
+        topic: 'Physics',
+        difficulty: 'medium',
+        question:
+          'Two resistors of $R_1 = 6\\,\\Omega$ and $R_2 = 3\\,\\Omega$ are connected in parallel across a $12\\,\\text{V}$ battery. What is the total current drawn from the battery?',
+        options: ['$2\\,\\text{A}$', '$4\\,\\text{A}$', '$6\\,\\text{A}$', '$9\\,\\text{A}$'],
+        correctIndex: 2,
+        explanation:
+          'For parallel resistors, $R_{\\text{eq}} = \\frac{6 \\times 3}{6 + 3} = 2\\,\\Omega$. By Ohm’s law, $I = \\frac{V}{R_{\\text{eq}}} = \\frac{12}{2} = 6\\,\\text{A}$.',
+        optionRationales: [
+          'This is the equivalent resistance ($2\\,\\Omega$), not the current.',
+          'This is only the current through the $3\\,\\Omega$ resistor ($12/3$).',
+          'Correct: $R_{\\text{eq}} = 2\\,\\Omega$, so $I = 12/2 = 6\\,\\text{A}$.',
+          'This adds the resistors in series ($9\\,\\Omega$) instead of parallel.',
+        ],
+        hint: 'Product over sum gives parallel resistance: $R_{\\text{eq}} = \\frac{R_1 R_2}{R_1 + R_2}$.',
+      },
+      {
+        id: 'nmat-q2',
+        topic: 'Chemistry',
+        difficulty: 'medium',
+        question:
+          'What is the pH of a $0.001\\,\\text{M}$ aqueous solution of $\\text{HCl}$ (a strong monoprotic acid) at $25^\\circ\\text{C}$?',
+        options: ['$1$', '$2$', '$3$', '$11$'],
+        correctIndex: 2,
+        explanation:
+          'Since $\\text{HCl}$ dissociates completely, $[\\text{H}^+] = 10^{-3}\\,\\text{M}$, so $\\text{pH} = -\\log(10^{-3}) = 3$.',
+        optionRationales: [
+          'Corresponds to $0.1\\,\\text{M}$ HCl.',
+          'Corresponds to $0.01\\,\\text{M}$ HCl.',
+          'Correct: $-\\log(10^{-3}) = 3$.',
+          'This is the pOH ($14 - 3 = 11$), not the pH.',
+        ],
+      },
+    ],
+    flashcards: [
+      mkCard(
+        'nmat-fc1',
+        'Physics & Chemistry',
+        'Ideal Gas Law formula and the relationship between $P$, $V$, and $T$?',
+        '$PV = nRT$. At constant $n$, $\\frac{P_1 V_1}{T_1} = \\frac{P_2 V_2}{T_2}$ (with $T$ in Kelvin).',
+        'PivNert! Always convert Celsius to Kelvin ($K = ^\\circ C + 273.15$).'
+      ),
+    ],
+  },
+  {
+    id: 'cpale-accounting',
+    emoji: '📊',
+    title: 'CPALE Accountancy (PRC TOS)',
+    subtitle: 'FAR, AFAR, RFBT, Taxation, Auditing & MS',
+    plan: {
+      id: 'pack-cpale',
+      examName: 'CPALE — Certified Public Accountant Board Exam',
+      targetScore: '80%+ General Average',
+      examDate: futureDate(30),
+      dailyMinutes: 50,
+      createdAt: nowIso(),
+      summary:
+        'PRC TOS-structured review covering Financial Accounting & Reporting (FAR), RFBT (Obligations, Corps, Negotiable Instruments), Philippine Taxation (TRAIN/CREATE), and Management Services.',
+      days: [
+        {
+          id: 'cpa-d1',
+          dayNumber: 1,
+          label: 'Unit 1 — FAR & Philippine Taxation',
+          focusTopic: 'PFRS Standards & Income Tax',
+          tasks: [
+            {
+              id: 'cpa-t1',
+              title: 'FAR & CREATE Law Taxation Drill',
+              topic: 'Taxation & FAR',
+              durationMinutes: 20,
+              type: 'quiz',
+              completed: false,
+            },
+            {
+              id: 'cpa-t2',
+              title: 'RFBT & Accounting Ratios Flashcards',
+              topic: 'RFBT & FAR',
+              durationMinutes: 15,
+              type: 'flashcards',
+              completed: false,
+            },
+          ],
+        },
+      ],
+    },
+    questions: [
+      {
+        id: 'cpa-q1',
+        topic: 'Taxation',
+        difficulty: 'medium',
+        question:
+          'Under the Philippine CREATE Law (RA 11534), what is the regular corporate income tax (RCIT) rate for domestic corporations with net taxable income NOT exceeding ₱5,000,000 and total assets (excluding land) NOT exceeding ₱100,000,000?',
+        options: ['15%', '20%', '25%', '30%'],
+        correctIndex: 1,
+        explanation:
+          'Under CREATE (RA 11534), MSME domestic corporations meeting both the ₱5M net income and ₱100M asset thresholds enjoy a reduced 20% RCIT rate (vs. 25% for other domestic corporations).',
+        optionRationales: [
+          'Not the statutory domestic RCIT tier under CREATE.',
+          'Correct: 20% RCIT for qualifying MSME domestic corporations.',
+          'Standard RCIT rate for larger domestic corporations.',
+          'Old pre-CREATE corporate income tax rate.',
+        ],
+      },
+      {
+        id: 'cpa-q2',
+        topic: 'FAR',
+        difficulty: 'medium',
+        question:
+          'Under PAS 2 (Inventories), inventories shall be measured at:',
+        options: [
+          'Cost only',
+          'Lower of cost and net realizable value (NRV)',
+          'Fair value less costs to sell',
+          'Historical cost plus borrowing costs',
+        ],
+        correctIndex: 1,
+        explanation:
+          'PAS 2 requires inventories to be measured at the lower of cost and net realizable value (LCNRV), ensuring assets are not carried above recoverable sale value.',
+        optionRationales: [
+          'Ignores write-downs when inventory is damaged or obsolete.',
+          'Correct: Core measurement rule of PAS 2.',
+          'Applies to biological assets under PAS 41, not general inventories.',
+          'Borrowing costs are generally excluded from standard inventory cost.',
+        ],
+      },
+    ],
+    flashcards: [
+      mkCard(
+        'cpa-fc1',
+        'RFBT',
+        'What are the 3 essential requisites of a valid contract under the Philippine Civil Code (Art. 1318)?',
+        '1) Consent of the contracting parties, 2) Object certain which is the subject matter, 3) Cause of the obligation.',
+        'C-O-C: Consent, Object, Cause!'
+      ),
+    ],
+  },
+  {
+    id: 'cle-criminology',
+    emoji: '⚖️',
+    title: 'CLE Criminology Board (PRC TOS)',
+    subtitle: 'CLJ, LEA, Forensics, CDI, Corrections & Ethics',
+    plan: {
+      id: 'pack-cle',
+      examName: 'CLE — Criminologist Licensure Exam (PRC TOS)',
+      targetScore: '82%+',
+      examDate: futureDate(25),
+      dailyMinutes: 40,
+      createdAt: nowIso(),
+      summary:
+        'PRC TOS-aligned review across Criminal Jurisprudence (CLJ), Law Enforcement Administration (LEA), Crime Detection & Investigation (CDI), Forensic Science, and Correctional Administration.',
+      days: [
+        {
+          id: 'cle-d1',
+          dayNumber: 1,
+          label: 'Unit 1 — Criminal Jurisprudence & LEA',
+          focusTopic: 'Revised Penal Code & Miranda Rights',
+          tasks: [
+            {
+              id: 'cle-t1',
+              title: 'CLJ & Constitutional Rights Drill',
+              topic: 'Criminal Jurisprudence',
+              durationMinutes: 15,
+              type: 'quiz',
+              completed: false,
+            },
+          ],
+        },
+      ],
+    },
+    questions: [
+      {
+        id: 'cle-q1',
+        topic: 'Criminal Jurisprudence',
+        difficulty: 'easy',
+        question:
+          'Under the Revised Penal Code of the Philippines, which stage of execution occurs when the offender performs ALL acts of execution which would produce the felony, but does NOT produce it due to causes independent of the perpetrator’s will?',
+        options: ['Attempted felony', 'Frustrated felony', 'Consummated felony', 'Impossible crime'],
+        correctIndex: 1,
+        explanation:
+          'Article 6 of the Revised Penal Code defines a frustrated felony as one where all acts of execution are performed, yet the felony is not produced by reason of causes independent of the will of the perpetrator.',
+        optionRationales: [
+          'In attempted, the offender does NOT perform all acts of execution.',
+          'Correct: All acts performed, but result prevented by independent cause.',
+          'In consummated, all elements necessary for execution and accomplishment are present.',
+          'Occurs when the act would be an offense against persons/property were it not for inherent impossibility.',
+        ],
+      },
+    ],
+    flashcards: [
+      mkCard(
+        'cle-fc1',
+        'Criminal Jurisprudence',
+        'What is the RA number for the Custodial Investigation Law in the Philippines?',
+        'RA 7438 — Defines certain rights of persons arrested, detained, or under custodial investigation.',
+        '7438 = Custodial Rights!'
+      ),
+    ],
+  },
 ];

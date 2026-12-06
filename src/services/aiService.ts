@@ -326,7 +326,7 @@ export async function generateQuizQuestions(params: {
   count: number;
   materialContext?: string;
 }): Promise<AiCallResult<QuizQuestion[]>> {
-  const safeCount = Math.max(1, Math.min(25, Math.round(params.count || 5)));
+  const safeCount = Math.max(1, Math.min(100, Math.round(params.count || 5)));
   const maxPerCall = 10;
   const chunkSizes: number[] = [];
   let remaining = safeCount;
@@ -354,7 +354,7 @@ export async function generateQuizQuestions(params: {
 - Exam / Subject: ${params.examName}
 - Focus Topic: ${params.topic || 'Mixed high-yield concepts'}
 - Difficulty: ${params.difficulty}
-${params.materialContext ? `- Ground questions in these study notes:\n${params.materialContext.slice(0, 4500)}` : ''}${existingStems}
+${params.materialContext ? `- Ground questions strictly in these study notes (cite exact [Page N] or section when available):\n${params.materialContext.slice(0, 5500)}` : ''}${existingStems}
 
 Return ONLY a valid JSON object with a "questions" array (no markdown):
 {
@@ -362,11 +362,17 @@ Return ONLY a valid JSON object with a "questions" array (no markdown):
     {
       "topic": "Specific concept",
       "difficulty": "medium",
-      "question": "Clear exam-style question stem",
+      "question": "Clear exam-style question stem (use LaTeX $...$ for math/chemistry formulas if needed)",
       "options": ["Option A", "Option B", "Option C", "Option D"],
       "correctIndex": 0,
       "explanation": "Clear step-by-step explanation of why the correct answer is right.",
-      "hint": "Short helpful hint without giving away the answer"
+      "optionRationales": [
+        "Why Option A is correct or a distractor trap (1 crisp sentence)",
+        "Why Option B is correct or a distractor trap (1 crisp sentence)",
+        "Why Option C is correct or a distractor trap (1 crisp sentence)",
+        "Why Option D is correct or a distractor trap (1 crisp sentence)"
+      ],
+      ${params.materialContext ? '"sourcePageOrSection": "e.g., Page 4 — Pharmacology",\n      "sourceQuote": "Short verbatim 1-sentence excerpt from the notes proving the answer",\n      ' : ''}"hint": "Short helpful hint without giving away the answer"
     }
   ]
 }`;
@@ -404,6 +410,17 @@ Return ONLY a valid JSON object with a "questions" array (no markdown):
         const opts = (q.options as unknown[]).map(String).slice(0, 4);
         const diff = String(q.difficulty || 'medium');
         const ci = Number(q.correctIndex);
+        const rationales = Array.isArray(q.optionRationales)
+          ? (q.optionRationales as unknown[]).map((r) => String(r || '').trim()).slice(0, opts.length)
+          : undefined;
+        const sourceQuote =
+          typeof q.sourceQuote === 'string' && q.sourceQuote.trim()
+            ? q.sourceQuote.trim()
+            : undefined;
+        const sourcePageOrSection =
+          typeof q.sourcePageOrSection === 'string' && q.sourcePageOrSection.trim()
+            ? q.sourcePageOrSection.trim()
+            : undefined;
         return {
           id: `q-${Date.now()}-${chunkIdx}-${idx}`,
           topic: String(q.topic || params.topic || params.examName),
@@ -418,6 +435,9 @@ Return ONLY a valid JSON object with a "questions" array (no markdown):
           explanation: String(
             q.explanation || 'Review this concept in your study notes.'
           ),
+          ...(rationales && rationales.some(Boolean) ? { optionRationales: rationales } : {}),
+          ...(sourceQuote ? { sourceQuote } : {}),
+          ...(sourcePageOrSection ? { sourcePageOrSection } : {}),
           hint: q.hint ? String(q.hint) : undefined,
         };
       });
@@ -998,6 +1018,36 @@ export async function scanPhotoNotes(file: File): Promise<{
     content: data.content,
     summary: data.summary || '',
     keyTopics: data.keyTopics || [],
+  };
+}
+
+/** Fetches captions/transcript from a YouTube lecture URL via /api/ai/youtube */
+export async function fetchYoutubeLectureNotes(url: string): Promise<{
+  videoId: string;
+  title: string;
+  content: string;
+}> {
+  const res = await fetch('/api/ai/youtube', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+
+  const data = (await res.json().catch(() => null)) as {
+    videoId?: string;
+    title?: string;
+    content?: string;
+    error?: string;
+  } | null;
+
+  if (!res.ok || !data?.content) {
+    throw new Error(data?.error || 'Could not import YouTube transcript.');
+  }
+
+  return {
+    videoId: data.videoId || '',
+    title: data.title || 'YouTube Lecture',
+    content: data.content,
   };
 }
 

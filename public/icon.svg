@@ -1,20 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#4F46E5"/>
+    <linearGradient id="wissen-bg" x1="36" y1="24" x2="476" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="52%" stop-color="#4F46E5"/>
       <stop offset="100%" stop-color="#7C3AED"/>
     </linearGradient>
+    <linearGradient id="wissen-shine" x1="256" y1="0" x2="256" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wissen-spark" x1="376" y1="84" x2="424" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="120" fill="url(#bg)"/>
-  <circle cx="256" cy="94" r="24" fill="#FBBF24"/>
-  <path d="M256 112 L256 156" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
-  <rect x="108" y="152" width="296" height="260" rx="108" fill="#FFFFFF" opacity="0.16"/>
-  <rect x="128" y="172" width="256" height="220" rx="92" fill="#FFFDF9"/>
-  <circle cx="204" cy="264" r="24" fill="#1E293B"/>
-  <circle cx="308" cy="264" r="24" fill="#1E293B"/>
-  <circle cx="212" cy="256" r="8" fill="#FFFFFF"/>
-  <circle cx="316" cy="256" r="8" fill="#FFFFFF"/>
-  <circle cx="166" cy="304" r="20" fill="#F9A8D4" opacity="0.7"/>
-  <circle cx="346" cy="304" r="20" fill="#F9A8D4" opacity="0.7"/>
-  <path d="M220 318 Q256 352 292 318" fill="none" stroke="#1E293B" stroke-width="18" stroke-linecap="round"/>
+
+  <!-- Tactile Squircle Base -->
+  <rect width="512" height="512" rx="124" fill="url(#wissen-bg)"/>
+  <rect x="8" y="8" width="496" height="496" rx="116" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="6"/>
+  <rect x="16" y="16" width="480" height="232" rx="108" fill="url(#wissen-shine)"/>
+
+  <!-- Subtle Acoustic Soundwave Bars Flanking the W -->
+  <path d="M84 228 L84 292" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="26" stroke-linecap="round"/>
+  <path d="M428 228 L428 292" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="26" stroke-linecap="round"/>
+
+  <!-- Bold Geometric W-Wave Monogram -->
+  <path
+    d="M134 192 L182 344 C188 362 206 362 214 344 L256 238 L298 344 C306 362 324 362 330 344 L378 192"
+    stroke="#FFFFFF"
+    stroke-width="46"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Golden 4-Point AI Spark -->
+  <path
+    d="M398 84 L409 115 L440 126 L409 137 L398 168 L387 137 L356 126 L387 115 Z"
+    fill="url(#wissen-spark)"
+  />
+  <!-- Tiny Accent Dot -->
+  <circle cx="256" cy="146" r="14" fill="#FDE047" fill-opacity="0.92"/>
 </svg>

@@ -1,20 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
   BrainCircuit,
   CheckCircle2,
   Clock,
+  FileText,
   Flag,
   HelpCircle,
   Layers,
   Loader2,
   Mic,
+  Pause,
   Play,
   RotateCcw,
   Send,
+  Share2,
   Sparkles,
   Square,
+  Strikethrough,
   Trophy,
   Volume2,
   VolumeX,
@@ -22,6 +26,7 @@ import {
 } from 'lucide-react';
 import {
   getAttitudeConfig,
+  getRecommendedVoiceForLanguage,
   TUTOR_ATTITUDES,
   TUTOR_LANGUAGES,
 } from '../data/tutorAttitudes';
@@ -33,10 +38,16 @@ import {
   unlockAudioPlayback,
 } from '../services/speechService';
 import { startVadRecording, type VadRecorderHandle } from '../services/vadRecorder';
+import { RichContent } from './RichContent';
 import { VoxaMascot } from './VoxaMascot';
+import {
+  VoxaRoastShareModal,
+  type RoastCardPayload,
+} from './VoxaRoastShareModal';
 import type {
   AppSettings,
   Flashcard,
+  MistakeTag,
   QuizAttempt,
   QuizQuestion,
   StudyMaterial,
@@ -122,6 +133,10 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [flagged, setFlagged] = useState<Record<number, boolean>>({});
+  const [struckOptions, setStruckOptions] = useState<Record<string, boolean>>({});
+  const [paused, setPaused] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'missed' | 'flagged'>('all');
+  const [mistakeTags, setMistakeTags] = useState<Record<string, MistakeTag>>({});
   const [showHint, setShowHint] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [timeLimitSeconds, setTimeLimitSeconds] = useState(0);
@@ -132,6 +147,8 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const [lastBanterSpoken, setLastBanterSpoken] = useState<Record<string, string>>({});
   const [coachLoading, setCoachLoading] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [roastSharePayload, setRoastSharePayload] =
+    useState<RoastCardPayload | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [followUpInput, setFollowUpInput] = useState('');
   const [banterRecording, setBanterRecording] = useState(false);
@@ -452,21 +469,22 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     }
   }, [initialMaterialId, materials, onClearInitialIntent]);
 
-  // Live timer
+  const finishSessionRef = useRef<(overrideElapsed?: number) => void>(() => {});
+
+  // Live timer (decoupled from `answers` so selecting an option never resets or drifts the interval)
   useEffect(() => {
-    if (phase !== 'active') return;
+    if (phase !== 'active' || paused) return;
     const id = window.setInterval(() => {
       setElapsedSeconds((prev) => {
         const next = prev + 1;
         if (mode === 'mock' && timeLimitSeconds > 0 && next >= timeLimitSeconds) {
-          finishSession(next);
+          window.setTimeout(() => finishSessionRef.current(next), 0);
         }
         return next;
       });
     }, 1000);
     return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, mode, timeLimitSeconds, answers, sessionQuestions]);
+  }, [phase, paused, mode, timeLimitSeconds]);
 
   const cardClass = darkMode
     ? 'bg-[#131826] border-slate-800/90 shadow-lg shadow-black/20'
@@ -486,6 +504,10 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     setCurrentIdx(0);
     setAnswers({});
     setFlagged({});
+    setStruckOptions({});
+    setPaused(false);
+    setReviewFilter('all');
+    setMistakeTags({});
     setShowHint(false);
     setElapsedSeconds(0);
     setTimeLimitSeconds(sessionMode === 'mock' ? questions.length * 75 : 0);
@@ -561,6 +583,10 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       ? Math.round((correctCount / sessionQuestions.length) * 100)
       : 0;
 
+    const flaggedQuestionIds = sessionQuestions
+      .filter((_, idx) => flagged[idx])
+      .map((q) => q.id);
+
     onRecordAttempt(
       {
         id: `att-${Date.now()}`,
@@ -572,6 +598,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         scorePercent,
         durationSeconds: duration,
         missedTopics: Array.from(missedTopicsSet),
+        flaggedQuestionIds,
         createdAt: new Date().toISOString(),
       },
       results
@@ -583,12 +610,14 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
     setPhase('summary');
   };
+  finishSessionRef.current = finishSession;
 
   const saveQuestionAsFlashcard = (q: QuizQuestion) => {
     if (savedCardIds[q.id]) return;
     onAddFlashcards([
       {
         id: `fc-q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        courseId,
         topic: q.topic,
         front: q.question,
         back: `${q.options[q.correctIndex]} — ${q.explanation}`,
@@ -781,15 +810,15 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold mb-1.5">
-                Number of Questions
+                Number of Questions {mode === 'mock' && '(Exam-Day Stamina Presets)'}
               </label>
-              <div className="flex gap-2">
-                {[5, 8, 10].map((n) => (
+              <div className="flex flex-wrap gap-1.5">
+                {(mode === 'mock' ? [10, 25, 50, 100] : [5, 10, 15, 25]).map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setQuestionCount(n)}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                    className={`flex-1 min-w-[68px] py-2 rounded-xl text-xs font-bold border transition-colors ${
                       questionCount === n
                         ? 'bg-indigo-600 border-indigo-600 text-white'
                         : darkMode
@@ -797,7 +826,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                         : 'bg-slate-50 border-slate-200 text-slate-700'
                     }`}
                   >
-                    {n} Questions
+                    {n} Qs
                   </button>
                 ))}
               </div>
@@ -933,15 +962,13 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                   value={settings.tutorLanguage || 'english'}
                   onChange={(e) => {
                     const lang = e.target.value as TutorLanguageId;
-                    const patch: Partial<AppSettings> = { tutorLanguage: lang };
-                    if (
-                      (lang === 'taglish' || lang === 'tagalog' || lang === 'conyo') &&
-                      settings.voxaVoice !== 'Blessica' &&
-                      settings.voxaVoice !== 'Angelo'
-                    ) {
-                      patch.voxaVoice = 'Blessica';
-                    }
-                    onUpdateSettings(patch);
+                    onUpdateSettings({
+                      tutorLanguage: lang,
+                      voxaVoice: getRecommendedVoiceForLanguage(
+                        lang,
+                        settings.voxaVoice
+                      ),
+                    });
                   }}
                   className={`text-xs font-semibold px-2 py-1 rounded-lg border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
                     darkMode
@@ -1019,6 +1046,21 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
               {mode === 'mock' ? formatTime(remaining) : formatTime(elapsedSeconds)}
             </span>
 
+            {mode === 'mock' && (
+              <button
+                type="button"
+                onClick={() => setPaused((p) => !p)}
+                title={paused ? 'Resume exam clock' : 'Pause exam clock'}
+                className={`p-1.5 rounded-lg border transition-colors ${
+                  paused
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-indigo-500'
+                }`}
+              >
+                {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+              </button>
+            )}
+
             <button
               onClick={() =>
                 setFlagged((prev) => ({ ...prev, [currentIdx]: !prev[currentIdx] }))
@@ -1066,19 +1108,44 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         </div>
 
         {/* Question Card */}
-        <div className={`rounded-2xl border p-6 space-y-5 ${cardClass}`}>
+        <div className={`relative rounded-2xl border p-6 space-y-5 ${cardClass}`}>
+          {paused && (
+            <div className="absolute inset-0 z-30 rounded-2xl backdrop-blur-md bg-slate-950/75 flex flex-col items-center justify-center p-6 text-center text-white space-y-4">
+              <Pause className="w-10 h-10 text-indigo-400" />
+              <div>
+                <h3 className="font-display font-extrabold text-xl">Exam Paused</h3>
+                <p className="text-xs text-slate-300 mt-1">
+                  Your countdown clock is frozen and questions are hidden.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaused(false)}
+                className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-sm flex items-center gap-2"
+              >
+                <Play className="w-4 h-4" />
+                Resume Exam
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
               {q.topic}
             </span>
-            <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500">
-              {q.difficulty}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-medium text-slate-400 hidden sm:inline">
+                Right-click option to strike out
+              </span>
+              <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500">
+                {q.difficulty}
+              </span>
+            </div>
           </div>
 
-          <h2 className="font-display font-bold text-lg sm:text-xl leading-snug">
-            {q.question}
-          </h2>
+          <div className="font-display font-bold text-lg sm:text-xl leading-snug">
+            <RichContent content={q.question} />
+          </div>
 
           {/* Options */}
           <div className="space-y-2.5">
@@ -1086,6 +1153,17 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
               const letter = String.fromCharCode(65 + idx);
               const isSelected = selectedOption === idx;
               const isCorrect = idx === q.correctIndex;
+              const strikeKey = `${q.id}-${idx}`;
+              const isStruck = Boolean(struckOptions[strikeKey]);
+              const toggleStrike = (e: React.MouseEvent) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (isPracticeRevealed) return;
+                setStruckOptions((prev) => ({
+                  ...prev,
+                  [strikeKey]: !prev[strikeKey],
+                }));
+              };
 
               let optStyle = darkMode
                 ? 'border-slate-800 bg-slate-800/40 hover:border-indigo-500/70'
@@ -1102,41 +1180,113 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
               } else if (isSelected) {
                 optStyle =
                   'border-indigo-600 bg-indigo-50 dark:bg-indigo-500/20 ring-1 ring-indigo-600';
+              } else if (isStruck) {
+                optStyle = darkMode
+                  ? 'border-slate-800/60 bg-slate-900/40 opacity-50'
+                  : 'border-slate-200/60 bg-slate-50/60 opacity-55';
               }
 
               return (
-                <button
-                  key={idx}
-                  disabled={isPracticeRevealed}
-                  onClick={() => handleSelectAnswer(q, idx)}
-                  className={`w-full p-4 rounded-xl border text-left flex items-start gap-3.5 transition-all ${optStyle}`}
-                >
-                  <span
-                    className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold ${
-                      isPracticeRevealed && isCorrect
-                        ? 'bg-emerald-600 text-white'
-                        : isPracticeRevealed && isSelected && !isCorrect
-                        ? 'bg-rose-600 text-white'
-                        : isSelected
-                        ? 'bg-indigo-600 text-white'
-                        : darkMode
-                        ? 'bg-slate-800 text-slate-300'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
+                <div key={idx} className="space-y-1">
+                  <div
+                    role="button"
+                    tabIndex={isPracticeRevealed ? -1 : 0}
+                    onContextMenu={toggleStrike}
+                    onClick={() => {
+                      if (!isPracticeRevealed) handleSelectAnswer(q, idx);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!isPracticeRevealed && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        handleSelectAnswer(q, idx);
+                      }
+                    }}
+                    className={`w-full p-4 rounded-xl border text-left flex items-start gap-3.5 transition-all ${
+                      isPracticeRevealed ? 'cursor-default' : 'cursor-pointer'
+                    } ${optStyle}`}
                   >
-                    {letter}
-                  </span>
-                  <span className="text-sm font-medium pt-0.5 flex-1">{opt}</span>
-                  {isPracticeRevealed && isCorrect && (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <span
+                      className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold ${
+                        isPracticeRevealed && isCorrect
+                          ? 'bg-emerald-600 text-white'
+                          : isPracticeRevealed && isSelected && !isCorrect
+                          ? 'bg-rose-600 text-white'
+                          : isSelected
+                          ? 'bg-indigo-600 text-white'
+                          : darkMode
+                          ? 'bg-slate-800 text-slate-300'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {letter}
+                    </span>
+                    <span
+                      className={`text-sm font-medium pt-0.5 flex-1 ${
+                        isStruck && !isPracticeRevealed ? 'line-through' : ''
+                      }`}
+                    >
+                      <RichContent content={opt} inline />
+                    </span>
+                    {!isPracticeRevealed && (
+                      <button
+                        type="button"
+                        onClick={toggleStrike}
+                        title={isStruck ? 'Undo strike-through' : 'Eliminate choice'}
+                        aria-label={`Eliminate option ${letter}`}
+                        className={`p-1 rounded-lg transition-colors shrink-0 ${
+                          isStruck
+                            ? 'text-rose-500 bg-rose-500/10'
+                            : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <Strikethrough className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {isPracticeRevealed && isCorrect && (
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    )}
+                    {isPracticeRevealed && isSelected && !isCorrect && (
+                      <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                    )}
+                  </div>
+
+                  {/* Option-by-option rationale when revealed */}
+                  {isPracticeRevealed && q.optionRationales?.[idx] && (
+                    <div
+                      className={`ml-10 px-3 py-1.5 rounded-lg text-[11px] leading-relaxed ${
+                        isCorrect
+                          ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                          : 'bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <span className="font-bold mr-1">
+                        {isCorrect ? '✓ Why right:' : '✗ Distractor:'}
+                      </span>
+                      <RichContent content={q.optionRationales[idx]} inline />
+                    </div>
                   )}
-                  {isPracticeRevealed && isSelected && !isCorrect && (
-                    <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
-                  )}
-                </button>
+                </div>
               );
             })}
           </div>
+
+          {/* Source Grounding Proof Chip (Anti-Wrapper AI) */}
+          {isPracticeRevealed && (q.sourcePageOrSection || q.sourceQuote) && (
+            <div className="p-3.5 rounded-xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/60 text-xs space-y-1">
+              <div className="font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                <span>
+                  Verified from Your Notes
+                  {q.sourcePageOrSection ? ` • ${q.sourcePageOrSection}` : ''}
+                </span>
+              </div>
+              {q.sourceQuote && (
+                <p className="italic text-sky-900/90 dark:text-sky-100/85 leading-relaxed">
+                  &ldquo;{q.sourceQuote}&rdquo;
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Hint in Practice Mode */}
           {mode === 'practice' && q.hint && !isPracticeRevealed && (
@@ -1193,32 +1343,54 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                   </div>
                 </div>
 
-                {/* Voice Replay / Stop Control */}
+                {/* Voice Replay / Stop + Share Roast Card */}
                 {!coachLoading && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isSpeaking) {
-                        stopSpeaking();
-                        setIsSpeaking(false);
-                      } else {
-                        speakCoaching(coachMessages[q.id] || q.explanation);
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 hover:border-indigo-400"
-                  >
-                    {isSpeaking ? (
-                      <>
-                        <Square className="w-3 h-3 fill-current text-rose-500" />
-                        Stop Voice
-                      </>
-                    ) : (
-                      <>
-                        <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                        {selectedOption === q.correctIndex ? 'Listen' : 'Replay Voice'}
-                      </>
+                  <div className="flex items-center gap-1.5">
+                    {selectedOption !== q.correctIndex && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRoastSharePayload({
+                            question: q.question,
+                            pickedAnswer: q.options[selectedOption] || 'Wrong pick',
+                            correctAnswer: q.options[q.correctIndex] || '',
+                            roastQuote: coachMessages[q.id] || q.explanation,
+                            topic: q.topic,
+                            attitudeLabel: currentAttitude.option.label,
+                            attitudeId: settings.tutorAttitude,
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-xs font-extrabold flex items-center gap-1.5"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        Share Roast
+                      </button>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSpeaking) {
+                          stopSpeaking();
+                          setIsSpeaking(false);
+                        } else {
+                          speakCoaching(coachMessages[q.id] || q.explanation);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 hover:border-indigo-400"
+                    >
+                      {isSpeaking ? (
+                        <>
+                          <Square className="w-3 h-3 fill-current text-rose-500" />
+                          Stop Voice
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                          {selectedOption === q.correctIndex ? 'Listen' : 'Replay Voice'}
+                        </>
+                      )}
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -1379,6 +1551,12 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
             )}
           </div>
         </div>
+
+        <VoxaRoastShareModal
+          payload={roastSharePayload}
+          darkMode={darkMode}
+          onClose={() => setRoastSharePayload(null)}
+        />
       </div>
     );
   }
@@ -1394,6 +1572,22 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     (q, idx) => answers[idx] !== q.correctIndex
   );
 
+  const flaggedCount = sessionQuestions.filter((_, idx) => flagged[idx]).length;
+  const filteredReviewItems = sessionQuestions
+    .map((q, idx) => ({ q, idx }))
+    .filter(({ q, idx }) => {
+      if (reviewFilter === 'missed') return answers[idx] !== q.correctIndex;
+      if (reviewFilter === 'flagged') return Boolean(flagged[idx]);
+      return true;
+    });
+
+  const MISTAKE_TAG_OPTIONS: Array<{ id: MistakeTag; label: string }> = [
+    { id: 'content-gap', label: 'Content Gap' },
+    { id: 'misread', label: 'Misread Q' },
+    { id: 'changed-answer', label: 'Changed Right Ans' },
+    { id: 'time-pressure', label: 'Time Pressure' },
+  ];
+
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className={`rounded-3xl border p-6 sm:p-8 text-center space-y-4 ${cardClass}`}>
@@ -1402,11 +1596,25 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         </div>
         <div>
           <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-            {mode === 'mock' ? 'Mock Exam Complete' : 'Practice Complete'}
+            {mode === 'mock' ? 'Exam-Day Simulation Complete' : 'Practice Complete'}
           </div>
           <h1 className="font-display text-4xl font-extrabold mt-1">{pct}%</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
+            <span
+              className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                pct >= 75
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                  : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+              }`}
+            >
+              {pct >= 75
+                ? '✓ Meets 75% Board Passing Standard'
+                : 'Target 75%+ for Board Readiness'}
+            </span>
+          </div>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
             {correctTotal} of {sessionQuestions.length} correct • Time: {formatTime(elapsedSeconds)}
+            {flaggedCount > 0 ? ` • ${flaggedCount} Flagged` : ''}
           </p>
         </div>
 
@@ -1435,37 +1643,136 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         </div>
       </div>
 
-      {/* Answer Review */}
+      {/* Answer Review with Persistent Flag & Mistake Filters */}
       <div className="space-y-3">
-        <h2 className="font-display font-bold text-lg">Full Question Review</h2>
-        {sessionQuestions.map((q, idx) => {
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display font-bold text-lg">Full Question Review</h2>
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: `All (${sessionQuestions.length})` },
+                { id: 'missed', label: `Missed (${missedQuestions.length})` },
+                { id: 'flagged', label: `Flagged (${flaggedCount})` },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setReviewFilter(f.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  reviewFilter === f.id
+                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                    : darkMode
+                    ? 'bg-slate-800 border-slate-700 text-slate-300'
+                    : 'bg-white border-slate-200 text-slate-600'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filteredReviewItems.length === 0 && (
+          <div className={`rounded-2xl border p-6 text-center text-xs text-slate-400 ${cardClass}`}>
+            No questions match this filter.
+          </div>
+        )}
+
+        {filteredReviewItems.map(({ q, idx }) => {
           const picked = answers[idx];
           const isCorrect = picked === q.correctIndex;
+          const isFlagged = Boolean(flagged[idx]);
           return (
             <div key={q.id} className={`rounded-2xl border p-5 space-y-2.5 ${cardClass}`}>
               <div className="flex items-start justify-between gap-2">
-                <div className="text-sm font-bold">
-                  {idx + 1}. {q.question}
+                <div className="text-sm font-bold flex items-start gap-2">
+                  <span>{idx + 1}.</span>
+                  <RichContent content={q.question} inline />
                 </div>
-                {isCorrect ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-                ) : (
-                  <XCircle className="w-5 h-5 text-rose-500 shrink-0" />
-                )}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isFlagged && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                      Flagged
+                    </span>
+                  )}
+                  {isCorrect ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                  ) : (
+                    <XCircle className="w-5 h-5 text-rose-500" />
+                  )}
+                </div>
               </div>
               <div className="text-xs space-y-1">
                 {!isCorrect && (
                   <div className="text-rose-600 dark:text-rose-400">
-                    Your answer: {picked !== undefined ? q.options[picked] : 'Unanswered'}
+                    Your answer:{' '}
+                    {picked !== undefined ? (
+                      <RichContent content={q.options[picked]} inline />
+                    ) : (
+                      'Unanswered'
+                    )}
                   </div>
                 )}
                 <div className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                  Correct answer: {q.options[q.correctIndex]}
+                  Correct answer: <RichContent content={q.options[q.correctIndex]} inline />
                 </div>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pt-1">
-                {q.explanation}
-              </p>
+              <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pt-1">
+                <RichContent content={q.explanation} />
+              </div>
+
+              {/* Option-by-option rationales in Review */}
+              {q.optionRationales && q.optionRationales.length > 0 && (
+                <div className="pt-2 space-y-1 border-t border-slate-200/70 dark:border-slate-800">
+                  {q.optionRationales.map((rat, rIdx) => (
+                    <div key={rIdx} className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-bold mr-1">
+                        {String.fromCharCode(65 + rIdx)}:
+                      </span>
+                      <RichContent content={rat} inline />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Source citation in Review */}
+              {(q.sourcePageOrSection || q.sourceQuote) && (
+                <div className="text-[11px] text-sky-700 dark:text-sky-300 bg-sky-50/70 dark:bg-sky-950/30 px-3 py-2 rounded-xl">
+                  <strong>📄 {q.sourcePageOrSection || 'Source Note'}:</strong>{' '}
+                  {q.sourceQuote}
+                </div>
+              )}
+
+              {/* Mistake Diagnosis Tagging for Missed Items */}
+              {!isCorrect && (
+                <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mr-1">
+                    Why I missed:
+                  </span>
+                  {MISTAKE_TAG_OPTIONS.map((tag) => {
+                    const active = mistakeTags[q.id] === tag.id;
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() =>
+                          setMistakeTags((prev) => ({ ...prev, [q.id]: tag.id }))
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                          active
+                            ? 'bg-rose-600 border-rose-600 text-white'
+                            : darkMode
+                            ? 'bg-slate-800 border-slate-700 text-slate-300 hover:border-rose-500/60'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-rose-300'
+                        }`}
+                      >
+                        {tag.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}
