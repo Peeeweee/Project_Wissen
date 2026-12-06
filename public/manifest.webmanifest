@@ -1,0 +1,17 @@
+{
+  "name": "Wissen — AI Exam Prep & Study Companion",
+  "short_name": "Wissen",
+  "description": "Interactive AI exam prep, hands-free voice tutor, Filipino/Taglish coaching, and spaced-repetition flashcards.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFBF5",
+  "theme_color": "#4F46E5",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
