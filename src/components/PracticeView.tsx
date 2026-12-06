@@ -45,14 +45,19 @@ import type {
 } from '../types';
 
 export interface ActiveLessonLaunch {
+  courseId: string;
+  materialId?: string;
   dayId?: string;
   taskId?: string;
   topic: string;
   title: string;
   mode: 'practice' | 'mock';
+  questionCount?: number;
 }
 
 interface PracticeViewProps {
+  courseId: string;
+  courseMaterialId?: string;
   examName: string;
   settings: AppSettings;
   questionBank: QuizQuestion[];
@@ -78,6 +83,8 @@ interface PracticeViewProps {
 type RunnerPhase = 'lobby' | 'active' | 'summary';
 
 export const PracticeView: React.FC<PracticeViewProps> = ({
+  courseId,
+  courseMaterialId,
   examName,
   settings,
   questionBank,
@@ -135,32 +142,68 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     return () => stopSpeaking();
   }, []);
 
-  // Auto-launch when triggered directly from a Journey node or Boss Exam (0ms Instant-Start when bank has questions!)
+  const [launchRetryCount, setLaunchRetryCount] = useState(0);
+
+  // Auto-launch when triggered directly from a Journey node, Note, or Boss Exam.
+  // Strictly scoped to the active course & lesson so a new unit/course NEVER loads a previous quiz!
   useEffect(() => {
     if (!launchLesson) return;
     let cancelled = false;
 
-    const topicLower = launchLesson.topic.toLowerCase();
-    const matching = questionBank.filter(
-      (q) =>
-        q.topic.toLowerCase().includes(topicLower) ||
-        topicLower.includes(q.topic.toLowerCase())
+    const targetCourseId = launchLesson.courseId || courseId;
+    const resolvedMatId = launchLesson.materialId || courseMaterialId;
+    const lessonMaterial = resolvedMatId
+      ? materials.find((m) => m.id === resolvedMatId)
+      : materials.find(
+          (m) => m.title.trim().toLowerCase() === examName.trim().toLowerCase()
+        );
+
+    const coursePool = questionBank.filter((q) => q.courseId === targetCourseId);
+    const topicLower = launchLesson.topic.trim().toLowerCase();
+
+    const taskMatched = launchLesson.taskId
+      ? coursePool.filter((q) => q.taskId === launchLesson.taskId)
+      : [];
+
+    const topicMatched =
+      topicLower.length > 0
+        ? coursePool.filter((q) => {
+            const qTopic = q.topic.trim().toLowerCase();
+            return (
+              qTopic.length > 0 &&
+              (qTopic.includes(topicLower) || topicLower.includes(qTopic))
+            );
+          })
+        : [];
+
+    const desiredCount = Math.max(
+      3,
+      Math.min(
+        25,
+        launchLesson.questionCount || (launchLesson.mode === 'mock' ? 8 : 5)
+      )
     );
+
     const instantPool =
-      matching.length >= 3
-        ? matching
-        : questionBank.length >= 4
-        ? questionBank
+      launchLesson.mode === 'mock'
+        ? coursePool.length >= desiredCount
+          ? coursePool
+          : []
+        : taskMatched.length >= desiredCount
+        ? taskMatched
+        : topicMatched.length >= desiredCount
+        ? topicMatched
         : [];
 
     setTopicInput(launchLesson.topic);
     setMode(launchLesson.mode);
+    setError(null);
 
     if (instantPool.length > 0) {
-      // 0ms Instant Start! No waiting spinner!
+      // 0ms Instant Start ONLY when we have enough verified questions for THIS course & lesson
       const picked = [...instantPool]
         .sort(() => Math.random() - 0.5)
-        .slice(0, launchLesson.mode === 'mock' ? 6 : 5);
+        .slice(0, desiredCount);
       startSession(picked, launchLesson.mode);
 
       // Silently generate fresh AI questions in the background to keep future lessons fresh
@@ -169,12 +212,18 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         examName,
         topic: launchLesson.topic,
         difficulty: launchLesson.mode === 'mock' ? 'hard' : 'adaptive',
-        count: 5,
-        materialContext: materials[0]?.content,
+        count: Math.min(10, desiredCount),
+        materialContext: lessonMaterial?.content,
       })
         .then((res) => {
           if (!cancelled && res.data.length > 0) {
-            onAddQuestions(res.data);
+            onAddQuestions(
+              res.data.map((q) => ({
+                ...q,
+                courseId: targetCourseId,
+                ...(launchLesson.taskId ? { taskId: launchLesson.taskId } : {}),
+              }))
+            );
           }
         })
         .catch(() => {});
@@ -184,6 +233,8 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     }
 
     const runLaunch = async () => {
+      setPhase('lobby');
+      setSessionQuestions([]);
       setLoading(true);
       setError(null);
       try {
@@ -192,19 +243,41 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           examName,
           topic: launchLesson.topic,
           difficulty: launchLesson.mode === 'mock' ? 'hard' : 'adaptive',
-          count: launchLesson.mode === 'mock' ? 8 : 5,
-          materialContext: materials[0]?.content,
+          count: desiredCount,
+          materialContext: lessonMaterial?.content,
         });
         if (!cancelled && res.data.length > 0) {
-          onAddQuestions(res.data);
-          startSession(res.data, launchLesson.mode);
+          const tagged = res.data.map((q) => ({
+            ...q,
+            courseId: targetCourseId,
+            ...(launchLesson.taskId ? { taskId: launchLesson.taskId } : {}),
+          }));
+          onAddQuestions(tagged);
+          startSession(tagged, launchLesson.mode);
+        } else if (!cancelled) {
+          setError('Could not generate questions for this lesson. Please try again.');
         }
-      } catch {
-        if (!cancelled && questionBank.length > 0) {
-          const fallback = [...questionBank]
-            .sort(() => Math.random() - 0.5)
-            .slice(0, 5);
-          startSession(fallback, launchLesson.mode);
+      } catch (err) {
+        if (!cancelled) {
+          const sameCourseFallback =
+            launchLesson.mode === 'mock'
+              ? coursePool
+              : taskMatched.length > 0
+              ? taskMatched
+              : topicMatched;
+
+          if (sameCourseFallback.length > 0) {
+            const fallback = [...sameCourseFallback]
+              .sort(() => Math.random() - 0.5)
+              .slice(0, 5);
+            startSession(fallback, launchLesson.mode);
+          } else {
+            setError(
+              err instanceof Error
+                ? err.message
+                : 'Could not generate questions for this unit right now. Please try again.'
+            );
+          }
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -216,7 +289,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [launchLesson]);
+  }, [launchLesson, launchRetryCount]);
 
   const currentAttitude = getAttitudeConfig(
     settings.tutorAttitude,
@@ -396,11 +469,11 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   }, [phase, mode, timeLimitSeconds, answers, sessionQuestions]);
 
   const cardClass = darkMode
-    ? 'bg-slate-900 border-slate-800'
+    ? 'bg-[#131826] border-slate-800/90 shadow-lg shadow-black/20'
     : 'bg-white border-slate-200/80 shadow-xs';
 
   const inputClass = darkMode
-    ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
+    ? 'bg-[#1B2236]/80 border-slate-700/80 text-slate-100 placeholder-slate-400'
     : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400';
 
   const startSession = (questions: QuizQuestion[], sessionMode: 'practice' | 'mock') => {
@@ -438,9 +511,10 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       if (!res.data.length) {
         throw new Error('AI returned no questions. Please try again.');
       }
-      onAddQuestions(res.data);
+      const tagged = res.data.map((q) => ({ ...q, courseId }));
+      onAddQuestions(tagged);
       if (res.notice) setNotice(res.notice);
-      startSession(res.data, mode);
+      startSession(tagged, mode);
     } catch (err) {
       setError(
         err instanceof Error
@@ -453,16 +527,18 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   };
 
   const handleStartFromBank = () => {
+    const courseScoped = questionBank.filter((q) => q.courseId === courseId);
+    const basePool = courseScoped.length > 0 ? courseScoped : questionBank;
     const query = topicInput.trim().toLowerCase();
     let pool = query
-      ? questionBank.filter(
+      ? basePool.filter(
           (q) =>
             q.topic.toLowerCase().includes(query) ||
             q.question.toLowerCase().includes(query)
         )
-      : questionBank;
+      : basePool;
 
-    if (pool.length === 0) pool = questionBank;
+    if (pool.length === 0) pool = basePool;
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
     startSession(shuffled.slice(0, Math.min(questionCount, shuffled.length)), mode);
   };
@@ -532,7 +608,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
-  /* ---------------- LOADING DIRECT LESSON LAUNCH ---------------- */
+  /* ---------------- LOADING / ERROR DIRECT LESSON LAUNCH ---------------- */
   if (phase === 'lobby' && launchLesson && loading) {
     return (
       <div className="max-w-lg mx-auto py-16 text-center space-y-5">
@@ -554,6 +630,48 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           </p>
         </div>
         <Loader2 className="w-6 h-6 animate-spin text-indigo-600 mx-auto" />
+      </div>
+    );
+  }
+
+  if (phase === 'lobby' && launchLesson && error) {
+    return (
+      <div className="max-w-lg mx-auto py-16 text-center space-y-5">
+        <VoxaMascot
+          mood="oops"
+          attitude={settings.tutorAttitude}
+          size="lg"
+          className="mx-auto"
+        />
+        <div className="space-y-2">
+          <h2 className="font-display font-extrabold text-xl">
+            Couldn&apos;t load questions for {launchLesson.title}
+          </h2>
+          <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+        </div>
+        <div className="flex items-center justify-center gap-3">
+          {onExitToJourney && (
+            <button
+              type="button"
+              onClick={onExitToJourney}
+              className={`px-4 py-2.5 rounded-xl border text-xs font-bold ${
+                darkMode
+                  ? 'border-slate-700 text-slate-200 hover:bg-slate-800'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              ← Back to Journey
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setLaunchRetryCount((c) => c + 1)}
+            className="btn-3d px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 border-b-3 border-indigo-800 text-white text-xs font-extrabold flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Try Again
+          </button>
+        </div>
       </div>
     );
   }
