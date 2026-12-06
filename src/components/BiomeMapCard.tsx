@@ -517,13 +517,30 @@ const TerrainBackdrop: React.FC<{
   );
 };
 
+const DARK_BIOME_CANVAS: Record<string, string> = {
+  'palawan-lagoon': 'bg-gradient-to-b from-[#0B2239] via-[#0E2E4D] to-[#08192B]',
+  'coral-biolume': 'bg-gradient-to-b from-[#0D302E] via-[#0F3C39] to-[#092425]',
+  'emerald-valley': 'bg-gradient-to-b from-[#0D231A] via-[#123124] to-[#0A1B14]',
+  'sakura-garden': 'bg-gradient-to-b from-[#2B1222] via-[#3B172F] to-[#1F0D19]',
+  'alchemist-cavern': 'bg-gradient-to-b from-[#1D1233] via-[#281847] to-[#140C24]',
+  'nebula-ridge': 'bg-gradient-to-b from-[#1E1B4B] via-[#282060] to-[#131130]',
+  'cyber-skyline': 'bg-gradient-to-b from-[#0A101F] via-[#131C31] to-[#1E1B4B]',
+  'sunset-shores': 'bg-gradient-to-b from-[#291C36] via-[#3D2542] to-[#1E1429]',
+  'athena-acropolis': 'bg-gradient-to-b from-[#2A1D0E] via-[#3A2712] to-[#1F150B]',
+  'aurora-glacier': 'bg-gradient-to-b from-[#0B2530] via-[#103442] to-[#081B24]',
+  'mayon-summit': 'bg-gradient-to-b from-[#2C140C] via-[#3E1C10] to-[#1F0E08]',
+  'cloudtop-citadel': 'bg-gradient-to-b from-[#1A1A3E] via-[#232357] to-[#12122B]',
+};
+
 interface BiomeMapCardProps {
   day: StudyDay;
   dayIndex: number;
   world: WorldBiome;
   activeTaskId?: string;
   attitude: TutorAttitudeId;
+  darkMode?: boolean;
   onStartLesson: (dayId: string, task: StudyTask) => void;
+  onInspectUnit?: (day: StudyDay, world: WorldBiome) => void;
   onMascotTap?: () => void;
 }
 
@@ -535,7 +552,9 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
   world,
   activeTaskId,
   attitude,
+  darkMode = false,
   onStartLesson,
+  onInspectUnit,
   onMascotTap,
 }) => {
   const flipSide = dayIndex % 2 === 1;
@@ -570,14 +589,30 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
     return `${acc} C ${px} ${midY}, ${x} ${midY}, ${x} ${y}`;
   }, '');
 
+  const activeCanvasBg =
+    darkMode && DARK_BIOME_CANVAS[world.id]
+      ? DARK_BIOME_CANVAS[world.id]
+      : world.canvasBg;
+  const activeTrailColor = darkMode
+    ? 'rgba(255, 255, 255, 0.42)'
+    : world.trailColor;
+  const useDarkLabel = darkMode || world.labelDark;
+
   return (
     <section
-      className={`rounded-[32px] overflow-hidden shadow-lg border-2 border-black/10 ${world.canvasBg}`}
+      className={`rounded-[32px] overflow-hidden border-2 transition-colors duration-300 ${
+        darkMode
+          ? 'border-white/10 shadow-xl shadow-black/35'
+          : 'border-black/10 shadow-lg'
+      } ${activeCanvasBg}`}
     >
-      {/* Floating Educato-Style Chunky Unit Header Card */}
+      {/* Floating Chunky Unit Header Card — Clickable for 3D Unit Info Card */}
       <div className="p-3.5 sm:p-4 pb-0">
-        <div
-          className={`${world.headerBg} ${world.headerBorder} border-b-[5px] rounded-2xl p-4 sm:p-5 text-white shadow-md space-y-3`}
+        <button
+          type="button"
+          onClick={() => onInspectUnit?.(day, world)}
+          title="Click to inspect unit lessons & details"
+          className={`w-full text-left card-3d-interactive cursor-pointer ${world.headerBg} ${world.headerBorder} border-b-[5px] rounded-2xl p-4 sm:p-5 text-white shadow-md space-y-3 hover:brightness-105`}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
@@ -589,8 +624,13 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
               <h2 className="font-display font-extrabold text-lg sm:text-xl leading-snug">
                 {day.focusTopic}
               </h2>
-              <div className="text-xs font-semibold text-white/75">
-                {day.tasks.length} lessons • {doneCount} completed
+              <div className="text-xs font-semibold text-white/75 flex items-center gap-2">
+                <span>
+                  {day.tasks.length} lessons • {doneCount} completed
+                </span>
+                <span className="text-[10px] font-extrabold text-white/90 bg-white/15 px-2 py-0.5 rounded-full">
+                  View Info →
+                </span>
               </div>
             </div>
 
@@ -611,7 +651,7 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
               style={{ width: `${Math.max(8, pct)}%` }}
             />
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Illustrated Full-Scene Map Canvas */}
@@ -620,7 +660,9 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
         style={{ height: `${mapHeight}px` }}
       >
         {/* Unique Per-World SVG Landscape & Ambient Sky */}
-        <TerrainBackdrop world={world} flipSide={flipSide} />
+        <div className={darkMode ? 'opacity-45' : 'opacity-100'}>
+          <TerrainBackdrop world={world} flipSide={flipSide} />
+        </div>
 
         {/* Floating Secondary 3D Scenery Accent */}
         <img
@@ -667,7 +709,7 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
             <path
               d={svgPath}
               fill="none"
-              stroke={world.trailColor}
+              stroke={activeTrailColor}
               strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray="10 14"
@@ -703,7 +745,13 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
               className="absolute flex flex-col items-center z-20"
             >
               {isCurrent && (
-                <div className="animate-bounce-prompt mb-1.5 px-3 py-0.5 rounded-xl bg-white text-indigo-700 border-2 border-indigo-300 font-display font-extrabold text-[11px] tracking-wide shadow-md">
+                <div
+                  className={`animate-bounce-prompt mb-1.5 px-3 py-0.5 rounded-xl border-2 font-display font-extrabold text-[11px] tracking-wide shadow-md ${
+                    darkMode
+                      ? 'bg-indigo-600 text-white border-indigo-400'
+                      : 'bg-white text-indigo-700 border-indigo-300'
+                  }`}
+                >
                   START
                 </div>
               )}
@@ -714,13 +762,25 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
                 onClick={() => onStartLesson(day.id, task)}
                 className={`btn-3d group w-18 h-18 rounded-[24px] border-b-[7px] flex items-center justify-center shadow-lg transition-all duration-200 hover:scale-110 hover:-translate-y-1 cursor-pointer ${nodeColorClass}`}
               >
-                <span className="w-10 h-10 rounded-full bg-white/95 text-slate-800 flex items-center justify-center shadow-inner group-hover:scale-105 transition-transform">
+                <span
+                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-inner group-hover:scale-105 transition-transform ${
+                    darkMode
+                      ? 'bg-slate-900/90 text-slate-100'
+                      : 'bg-white/95 text-slate-800'
+                  }`}
+                >
                   <Icon
                     className={`w-5 h-5 ${
                       task.completed
-                        ? 'text-emerald-600 stroke-[3.2]'
+                        ? darkMode
+                          ? 'text-emerald-400 stroke-[3.2]'
+                          : 'text-emerald-600 stroke-[3.2]'
                         : isCurrent
-                        ? 'text-indigo-600 stroke-[2.6]'
+                        ? darkMode
+                          ? 'text-indigo-400 stroke-[2.6]'
+                          : 'text-indigo-600 stroke-[2.6]'
+                        : darkMode
+                        ? 'text-slate-300'
                         : 'text-slate-600'
                     }`}
                   />
@@ -732,8 +792,8 @@ export const BiomeMapCard: React.FC<BiomeMapCardProps> = ({
                 type="button"
                 onClick={() => onStartLesson(day.id, task)}
                 className={`mt-1.5 px-2.5 py-1 rounded-xl text-center max-w-[175px] shadow-sm transition-transform hover:scale-105 cursor-pointer backdrop-blur-xs border ${
-                  world.labelDark
-                    ? 'bg-slate-900/85 border-white/20 text-white'
+                  useDarkLabel
+                    ? 'bg-slate-900/90 border-white/15 text-slate-100'
                     : 'bg-white/92 border-black/10 text-slate-900'
                 }`}
               >
