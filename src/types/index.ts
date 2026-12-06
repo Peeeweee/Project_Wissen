@@ -22,6 +22,8 @@ export interface StudyPlan {
   id: string;
   examName: string;
   iconId?: string;
+  materialId?: string;
+  questionsPerQuiz?: number;
   targetScore: string;
   examDate: string; // YYYY-MM-DD
   dailyMinutes: number;
@@ -32,6 +34,8 @@ export interface StudyPlan {
 
 export interface QuizQuestion {
   id: string;
+  courseId?: string;
+  taskId?: string;
   topic: string;
   difficulty: 'easy' | 'medium' | 'hard';
   question: string;
@@ -56,10 +60,14 @@ export interface QuizAttempt {
 
 export interface Flashcard {
   id: string;
+  courseId?: string;
   topic: string;
   front: string;
   back: string;
   mnemonic?: string;
+  // Optional real multiple-choice options (e.g. imported from MCQ quiz PDFs)
+  choices?: string[];
+  correctChoiceIndex?: number;
   // SM-2 Spaced Repetition fields
   easeFactor: number;
   intervalDays: number;
