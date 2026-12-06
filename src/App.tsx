@@ -10,6 +10,7 @@ import {
 } from './components/PracticeView';
 import { SettingsModal } from './components/SettingsModal';
 import { TutorView } from './components/TutorView';
+import { useFocusTimer } from './hooks/useFocusTimer';
 import { useWissenStore } from './store/useWissenStore';
 import type { NavTab, StudyMaterial, StudyTask } from './types';
 
@@ -28,6 +29,7 @@ export function App() {
     addFlashcards,
     rateFlashcard,
     deleteFlashcard,
+    updateFlashcard,
     addMaterial,
     deleteMaterial,
     appendChatMessages,
@@ -39,6 +41,8 @@ export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('journey');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [showNewTopicModal, setShowNewTopicModal] = useState(false);
+  const [focusStudioOpen, setFocusStudioOpen] = useState(false);
+  const focusTimer = useFocusTimer();
 
   const [activeLesson, setActiveLesson] = useState<ActiveLessonLaunch | null>(
     null
@@ -55,31 +59,54 @@ export function App() {
         return;
       }
       setActiveLesson({
+        courseId: state.studyPlan.id,
+        materialId: state.studyPlan.materialId,
         dayId,
         taskId: task.id,
         topic: task.topic || state.studyPlan.examName,
         title: task.title,
         mode: 'practice',
+        questionCount: state.studyPlan.questionsPerQuiz || 5,
       });
     },
-    [state.studyPlan.examName, toggleStudyTask]
+    [
+      state.studyPlan.id,
+      state.studyPlan.examName,
+      state.studyPlan.materialId,
+      state.studyPlan.questionsPerQuiz,
+      toggleStudyTask,
+    ]
   );
 
   const handleStartBossExam = useCallback(() => {
     setActiveLesson({
+      courseId: state.studyPlan.id,
+      materialId: state.studyPlan.materialId,
       topic: state.studyPlan.examName,
       title: `${state.studyPlan.examName} — Boss Mock Exam`,
       mode: 'mock',
+      questionCount: Math.max(8, state.studyPlan.questionsPerQuiz || 8),
     });
-  }, [state.studyPlan.examName]);
+  }, [
+    state.studyPlan.id,
+    state.studyPlan.examName,
+    state.studyPlan.materialId,
+    state.studyPlan.questionsPerQuiz,
+  ]);
 
-  const handleQuizFromMaterial = useCallback((mat: StudyMaterial) => {
-    setActiveLesson({
-      topic: mat.title,
-      title: `Quiz: ${mat.title}`,
-      mode: 'practice',
-    });
-  }, []);
+  const handleQuizFromMaterial = useCallback(
+    (mat: StudyMaterial) => {
+      setActiveLesson({
+        courseId: state.studyPlan.id,
+        materialId: mat.id,
+        topic: mat.title,
+        title: `Quiz: ${mat.title}`,
+        mode: 'practice',
+        questionCount: state.studyPlan.questionsPerQuiz || 5,
+      });
+    },
+    [state.studyPlan.id, state.studyPlan.questionsPerQuiz]
+  );
 
   const handleCompleteLessonNode = useCallback(
     (dayId: string, taskId: string) => {
@@ -167,9 +194,19 @@ export function App() {
         onToggleDarkMode={() =>
           updateSettings({ darkMode: !state.settings.darkMode })
         }
+        focusTimer={focusTimer}
+        focusStudioOpen={focusStudioOpen}
+        onToggleFocusStudio={() => setFocusStudioOpen((o) => !o)}
+        onCloseFocusStudio={() => setFocusStudioOpen(false)}
+        dailyGoalMinutes={state.studyPlan.dailyMinutes || 30}
+        activeExamName={state.studyPlan.examName}
+        onTeachVoxa={handleAskTutor}
       >
         {activeLesson ? (
           <PracticeView
+            key={`${activeLesson.courseId}-${activeLesson.taskId || activeLesson.materialId || activeLesson.topic}-${activeLesson.mode}`}
+            courseId={state.studyPlan.id}
+            courseMaterialId={state.studyPlan.materialId}
             examName={state.studyPlan.examName}
             settings={state.settings}
             questionBank={state.questions}
@@ -192,6 +229,14 @@ export function App() {
             savedCourses={state.savedCourses}
             settings={state.settings}
             planProgress={derived.planProgress}
+            readinessScore={derived.readinessScore}
+            avgScore={derived.avgScore}
+            dueFlashcardsCount={derived.dueFlashcards.length}
+            attempts={state.attempts}
+            focusedSecondsToday={focusTimer.focusedSecondsToday}
+            focusRunning={focusTimer.running}
+            activeTechniqueLabel={`${focusTimer.technique.emoji} ${focusTimer.technique.name}`}
+            onOpenFocusStudio={() => setFocusStudioOpen(true)}
             weakAreas={derived.sortedWeakAreas}
             materials={state.materials}
             darkMode={state.settings.darkMode}
@@ -213,11 +258,15 @@ export function App() {
             dueFlashcards={derived.dueFlashcards}
             settings={state.settings}
             examName={state.studyPlan.examName}
+            activeCourseId={state.studyPlan.id}
+            savedCourses={state.savedCourses}
+            onSwitchCourse={switchCourse}
             materials={state.materials}
             darkMode={state.settings.darkMode}
             onAddFlashcards={addFlashcards}
             onRateFlashcard={rateFlashcard}
             onDeleteFlashcard={deleteFlashcard}
+            onUpdateFlashcard={updateFlashcard}
             onAskVoxaCard={handleAskTutor}
             onClearInitialIntent={() => {}}
           />
