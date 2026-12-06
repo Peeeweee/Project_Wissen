@@ -182,14 +182,36 @@ export async function generateStudyPlan(params: {
   dailyMinutes: number;
   weakTopics?: string[];
   materialContext?: string;
+  unitCount?: number;
+  tasksPerUnit?: number;
+  questionsPerQuiz?: number;
+  customUnitTopics?: string[];
 }): Promise<AiCallResult<StudyPlan>> {
-  const prompt = `Create a structured 5-day personalized exam study roadmap for:
+  const safeUnits = Math.max(1, Math.min(12, Math.round(params.unitCount || 5)));
+  const safeTasksPerUnit = Math.max(
+    1,
+    Math.min(6, Math.round(params.tasksPerUnit || 3))
+  );
+  const safeQuestionsPerQuiz = Math.max(
+    3,
+    Math.min(25, Math.round(params.questionsPerQuiz || 5))
+  );
+
+  const customTopicLines = (params.customUnitTopics || [])
+    .slice(0, safeUnits)
+    .map((t, i) => (t.trim() ? `  - Unit ${i + 1}: ${t.trim()}` : null))
+    .filter(Boolean);
+
+  const prompt = `Create a structured ${safeUnits}-unit personalized exam study roadmap for:
 - Exam / Subject: ${params.examName}
+- Number of Units / Stages: EXACTLY ${safeUnits} units (dayNumber 1 through ${safeUnits})
+- Lessons / Tasks per Unit: EXACTLY ${safeTasksPerUnit} concise tasks per unit
 - Target Score / Goal: ${params.targetScore}
 - Exam Date: ${params.examDate}
 - Daily Study Time: ${params.dailyMinutes} minutes
+${customTopicLines.length > 0 ? `- User-Specified Unit Topics (MUST follow these exact focus topics for those units; auto-fill any unspecified units logically):\n${customTopicLines.join('\n')}` : ''}
 ${params.weakTopics?.length ? `- Priority Weak Areas: ${params.weakTopics.join(', ')}` : ''}
-${params.materialContext ? `- Reference Notes Excerpt:\n${params.materialContext.slice(0, 3500)}` : ''}
+${params.materialContext ? `- Reference Notes Excerpt:\n${params.materialContext.slice(0, 4500)}` : ''}
 
 Return ONLY valid JSON (no markdown, no commentary) matching this exact shape:
 {
@@ -197,7 +219,7 @@ Return ONLY valid JSON (no markdown, no commentary) matching this exact shape:
   "days": [
     {
       "dayNumber": 1,
-      "label": "Day 1 — Foundations",
+      "label": "Unit 1 — Foundations",
       "focusTopic": "Core topic name",
       "tasks": [
         {
@@ -211,7 +233,7 @@ Return ONLY valid JSON (no markdown, no commentary) matching this exact shape:
     }
   ]
 }
-Use task types only from: "reading", "quiz", "flashcards", "review". Include 3 concise tasks per day.`;
+Use task types only from: "reading", "quiz", "flashcards", "review". Include EXACTLY ${safeUnits} units in "days" and EXACTLY ${safeTasksPerUnit} tasks per unit.`;
 
   try {
     const { text, providerUsed, modelUsed } = await callAiRaw(
@@ -241,23 +263,27 @@ Use task types only from: "reading", "quiz", "flashcards", "review". Include 3 c
       }>;
     }>(text);
 
-    const days: StudyDay[] = (parsed.days || []).map((d, idx) => ({
-      id: `day-${Date.now()}-${idx}`,
-      dayNumber: d.dayNumber || idx + 1,
-      label: d.label || `Day ${idx + 1}`,
-      focusTopic: d.focusTopic || params.examName,
-      tasks: (d.tasks || []).map((t, tIdx) => ({
-        id: `task-${Date.now()}-${idx}-${tIdx}`,
-        title: t.title,
-        topic: t.topic || d.focusTopic || params.examName,
-        durationMinutes: Number(t.durationMinutes) || 15,
-        type: ['reading', 'quiz', 'flashcards', 'review'].includes(t.type)
-          ? t.type
-          : 'reading',
-        completed: false,
-        description: t.description || '',
-      })),
-    }));
+    const days: StudyDay[] = (parsed.days || []).slice(0, safeUnits).map((d, idx) => {
+      const userTopic = params.customUnitTopics?.[idx]?.trim();
+      const focusTopic = userTopic || d.focusTopic || params.examName;
+      return {
+        id: `day-${Date.now()}-${idx}`,
+        dayNumber: idx + 1,
+        label: d.label || `Unit ${idx + 1} — ${focusTopic}`,
+        focusTopic,
+        tasks: (d.tasks || []).slice(0, safeTasksPerUnit).map((t, tIdx) => ({
+          id: `task-${Date.now()}-${idx}-${tIdx}`,
+          title: t.title,
+          topic: t.topic || focusTopic,
+          durationMinutes: Number(t.durationMinutes) || 15,
+          type: ['reading', 'quiz', 'flashcards', 'review'].includes(t.type)
+            ? t.type
+            : 'reading',
+          completed: false,
+          description: t.description || '',
+        })),
+      };
+    });
 
     if (days.length === 0) throw new Error('Empty roadmap');
 
@@ -265,6 +291,7 @@ Use task types only from: "reading", "quiz", "flashcards", "review". Include 3 c
       data: {
         id: `plan-${Date.now()}`,
         examName: params.examName,
+        questionsPerQuiz: safeQuestionsPerQuiz,
         targetScore: params.targetScore,
         examDate: params.examDate,
         dailyMinutes: params.dailyMinutes,
@@ -277,7 +304,12 @@ Use task types only from: "reading", "quiz", "flashcards", "review". Include 3 c
     };
   } catch {
     return {
-      data: buildOfflineStudyPlan(params),
+      data: buildOfflineStudyPlan({
+        ...params,
+        unitCount: safeUnits,
+        tasksPerUnit: safeTasksPerUnit,
+        questionsPerQuiz: safeQuestionsPerQuiz,
+      }),
       providerUsed: 'offline',
       modelUsed: 'offline-smart',
       usedOfflineFallback: true,
@@ -294,11 +326,35 @@ export async function generateQuizQuestions(params: {
   count: number;
   materialContext?: string;
 }): Promise<AiCallResult<QuizQuestion[]>> {
-  const prompt = `Generate ${params.count} high-quality multiple-choice exam questions.
+  const safeCount = Math.max(1, Math.min(25, Math.round(params.count || 5)));
+  const maxPerCall = 10;
+  const chunkSizes: number[] = [];
+  let remaining = safeCount;
+  while (remaining > 0) {
+    const take = Math.min(maxPerCall, remaining);
+    chunkSizes.push(take);
+    remaining -= take;
+  }
+
+  const allQuestions: QuizQuestion[] = [];
+  let lastProvider = '';
+  let lastModel = '';
+
+  for (let chunkIdx = 0; chunkIdx < chunkSizes.length; chunkIdx++) {
+    const batchCount = chunkSizes[chunkIdx];
+    const existingStems =
+      allQuestions.length > 0
+        ? `\nAvoid repeating these already-written questions:\n${allQuestions
+            .slice(-15)
+            .map((q) => `- ${q.question}`)
+            .join('\n')}`
+        : '';
+
+    const prompt = `Generate ${batchCount} high-quality multiple-choice exam questions.
 - Exam / Subject: ${params.examName}
 - Focus Topic: ${params.topic || 'Mixed high-yield concepts'}
 - Difficulty: ${params.difficulty}
-${params.materialContext ? `- Ground questions in these study notes:\n${params.materialContext.slice(0, 4000)}` : ''}
+${params.materialContext ? `- Ground questions in these study notes:\n${params.materialContext.slice(0, 4500)}` : ''}${existingStems}
 
 Return ONLY a valid JSON object with a "questions" array (no markdown):
 {
@@ -315,120 +371,313 @@ Return ONLY a valid JSON object with a "questions" array (no markdown):
   ]
 }`;
 
-  const { text, providerUsed, modelUsed } = await callAiRaw(
-    params.settings,
-    [{ role: 'user', content: prompt }],
-    {
-      systemInstruction:
-        'You are an expert exam question writer. Output strictly valid JSON with 4 distinct options per question.',
-      jsonMode: true,
-      temperature: 0.5,
-    }
-  );
+    const { text, providerUsed, modelUsed } = await callAiRaw(
+      params.settings,
+      [{ role: 'user', content: prompt }],
+      {
+        systemInstruction:
+          'You are an expert exam question writer. Output strictly valid JSON with 4 distinct options per question.',
+        jsonMode: true,
+        temperature: 0.5,
+      }
+    );
 
-  const parsed = extractJson<
-    | { questions?: Array<Record<string, unknown>> }
-    | Array<Record<string, unknown>>
-  >(text);
+    lastProvider = providerUsed;
+    lastModel = modelUsed;
 
-  const rawList = Array.isArray(parsed) ? parsed : parsed.questions || [];
+    const parsed = extractJson<
+      | { questions?: Array<Record<string, unknown>> }
+      | Array<Record<string, unknown>>
+    >(text);
 
-  const questions: QuizQuestion[] = rawList
-    .filter(
-      (q) =>
-        q &&
-        typeof q.question === 'string' &&
-        Array.isArray(q.options) &&
-        q.options.length >= 2
-    )
-    .map((q, idx) => {
-      const opts = (q.options as unknown[]).map(String).slice(0, 4);
-      const diff = String(q.difficulty || 'medium');
-      const ci = Number(q.correctIndex);
-      return {
-        id: `q-${Date.now()}-${idx}`,
-        topic: String(q.topic || params.topic || params.examName),
-        difficulty:
-          diff === 'easy' || diff === 'medium' || diff === 'hard'
-            ? diff
-            : 'medium',
-        question: String(q.question),
-        options: opts,
-        correctIndex:
-          Number.isInteger(ci) && ci >= 0 && ci < opts.length ? ci : 0,
-        explanation: String(
-          q.explanation || 'Review this concept in your study notes.'
-        ),
-        hint: q.hint ? String(q.hint) : undefined,
-      };
-    });
+    const rawList = Array.isArray(parsed) ? parsed : parsed.questions || [];
 
-  if (questions.length === 0) {
+    const batchQuestions: QuizQuestion[] = rawList
+      .filter(
+        (q) =>
+          q &&
+          typeof q.question === 'string' &&
+          Array.isArray(q.options) &&
+          q.options.length >= 2
+      )
+      .map((q, idx) => {
+        const opts = (q.options as unknown[]).map(String).slice(0, 4);
+        const diff = String(q.difficulty || 'medium');
+        const ci = Number(q.correctIndex);
+        return {
+          id: `q-${Date.now()}-${chunkIdx}-${idx}`,
+          topic: String(q.topic || params.topic || params.examName),
+          difficulty:
+            diff === 'easy' || diff === 'medium' || diff === 'hard'
+              ? diff
+              : 'medium',
+          question: String(q.question),
+          options: opts,
+          correctIndex:
+            Number.isInteger(ci) && ci >= 0 && ci < opts.length ? ci : 0,
+          explanation: String(
+            q.explanation || 'Review this concept in your study notes.'
+          ),
+          hint: q.hint ? String(q.hint) : undefined,
+        };
+      });
+
+    allQuestions.push(...batchQuestions);
+  }
+
+  if (allQuestions.length === 0) {
     throw new Error('Could not generate questions right now. Please try again.');
   }
 
-  return { data: questions, providerUsed, modelUsed };
+  return {
+    data: allQuestions.slice(0, safeCount),
+    providerUsed: lastProvider,
+    modelUsed: lastModel,
+  };
 }
+
+export type FlashcardStyle =
+  | 'qa'
+  | 'term-def'
+  | 'cloze'
+  | 'scenario'
+  | 'compare';
+
+export type FlashcardDifficulty = 'adaptive' | 'easy' | 'medium' | 'hard';
+export type FlashcardDepth = 'concise' | 'detailed' | 'bullets';
 
 export async function generateFlashcards(params: {
   settings: AppSettings;
   topic: string;
   count: number;
   materialContext?: string;
+  style?: FlashcardStyle;
+  difficulty?: FlashcardDifficulty;
+  depth?: FlashcardDepth;
+  includeMnemonics?: boolean;
+  customInstructions?: string;
+  language?: AppSettings['tutorLanguage'];
 }): Promise<AiCallResult<Flashcard[]>> {
-  const prompt = `Create ${params.count} active-recall flashcards for "${params.topic}".
-${params.materialContext ? `Base them on these study notes:\n${params.materialContext.slice(0, 4000)}` : ''}
+  const safeCount = Math.max(1, Math.min(50, Math.round(params.count || 5)));
+  const styleMap: Record<FlashcardStyle, string> = {
+    qa: 'Active-recall Question & Answer (front asks a sharp question, back gives the direct answer)',
+    'term-def': 'Term & Definition (front is a key term/concept, back is its clear definition and significance)',
+    cloze: 'Cloze / Fill-in-the-Blank (front is a sentence with a key term blanked out as "____", back reveals the missing term and brief context)',
+    scenario: 'Applied / Exam Scenario (front presents a short mini-case or problem, back gives the solution and reasoning)',
+    compare: 'Compare & Contrast (front asks to distinguish two related concepts, back clearly contrasts them)',
+  };
+  const depthMap: Record<FlashcardDepth, string> = {
+    concise: 'Concise and punchy (1-2 sentences max)',
+    detailed: 'Detailed explanation with a concrete example or mechanism (3-4 sentences)',
+    bullets: 'Short scannable bullet points (2-4 crisp bullets)',
+  };
+
+  const chosenStyle = styleMap[params.style || 'qa'];
+  const chosenDifficulty = params.difficulty || 'adaptive';
+  const chosenDepth = depthMap[params.depth || 'concise'];
+  const includeMnemonics = params.includeMnemonics ?? true;
+  const languageInstr = params.language
+    ? getLanguageInstruction(params.language)
+    : undefined;
+
+  // Split large requests (> 15) into sequential chunks so JSON never truncates
+  const maxPerCall = 15;
+  const chunkSizes: number[] = [];
+  let remaining = safeCount;
+  while (remaining > 0) {
+    const take = Math.min(maxPerCall, remaining);
+    chunkSizes.push(take);
+    remaining -= take;
+  }
+
+  const allCards: Flashcard[] = [];
+  let lastProvider = '';
+  let lastModel = '';
+
+  for (let chunkIdx = 0; chunkIdx < chunkSizes.length; chunkIdx++) {
+    const batchCount = chunkSizes[chunkIdx];
+    const existingFronts =
+      allCards.length > 0
+        ? `\nAvoid repeating these already-created card fronts:\n${allCards
+            .slice(-20)
+            .map((c) => `- ${c.front}`)
+            .join('\n')}`
+        : '';
+
+    const prompt = `Create ${batchCount} high-retention flashcards for "${params.topic}".
+- Card Format / Style: ${chosenStyle}
+- Difficulty Level: ${chosenDifficulty}
+- Answer Depth: ${chosenDepth}
+- Include Mnemonic / Memory Hook: ${includeMnemonics ? 'Yes — add a short, memorable hook or analogy for every card.' : 'No — omit the mnemonic field or leave it empty.'}
+${languageInstr ? `- Language Style: ${languageInstr}` : ''}
+${params.customInstructions?.trim() ? `- User's Custom Instructions: ${params.customInstructions.trim()}` : ''}
+${params.materialContext ? `- Ground cards in these study notes:\n${params.materialContext.slice(0, 6000)}` : ''}${existingFronts}
 
 Return ONLY a valid JSON object with a "cards" array (no markdown):
 {
   "cards": [
     {
-      "topic": "Subtopic",
-      "front": "Concise active-recall question or prompt",
-      "back": "Clear, memorable answer (2-3 sentences max)",
-      "mnemonic": "Optional short memory hook or analogy"
+      "topic": "Specific subtopic",
+      "front": "Front prompt / question / term",
+      "back": "Clear answer matching the requested depth"${includeMnemonics ? ',\n      "mnemonic": "Short memorable hook or analogy"' : ''}
     }
   ]
 }`;
+
+    const { text, providerUsed, modelUsed } = await callAiRaw(
+      params.settings,
+      [{ role: 'user', content: prompt }],
+      {
+        systemInstruction:
+          'You create high-retention spaced-repetition flashcards tailored strictly to the user specifications. Output strictly valid JSON.',
+        jsonMode: true,
+        temperature: 0.5,
+      }
+    );
+
+    lastProvider = providerUsed;
+    lastModel = modelUsed;
+
+    const parsed = extractJson<
+      | { cards?: Array<Record<string, unknown>> }
+      | Array<Record<string, unknown>>
+    >(text);
+
+    const rawList = Array.isArray(parsed) ? parsed : parsed.cards || [];
+    const now = new Date().toISOString();
+
+    const batchCards: Flashcard[] = rawList
+      .filter((c) => c && typeof c.front === 'string' && typeof c.back === 'string')
+      .map((c, idx) => ({
+        id: `fc-${Date.now()}-${chunkIdx}-${idx}`,
+        topic: String(c.topic || params.topic),
+        front: String(c.front),
+        back: String(c.back),
+        mnemonic: includeMnemonics && c.mnemonic ? String(c.mnemonic) : undefined,
+        easeFactor: 2.5,
+        intervalDays: 0,
+        repetitions: 0,
+        nextReviewAt: now,
+      }));
+
+    allCards.push(...batchCards);
+  }
+
+  if (allCards.length === 0) {
+    throw new Error('Could not generate flashcards right now. Please try again.');
+  }
+
+  return {
+    data: allCards.slice(0, safeCount),
+    providerUsed: lastProvider,
+    modelUsed: lastModel,
+  };
+}
+
+export interface TopicCramPoint {
+  topic: string;
+  summary: string;
+  bullets: string[];
+  memoryHook?: string;
+}
+
+export interface TopicCramSummary {
+  headline: string;
+  keyPoints: TopicCramPoint[];
+}
+
+export async function generateTopicSummary(params: {
+  settings: AppSettings;
+  courseName: string;
+  cards: Flashcard[];
+}): Promise<AiCallResult<TopicCramSummary>> {
+  const sample = params.cards.slice(0, 40);
+  const topics = Array.from(new Set(sample.map((c) => c.topic))).slice(0, 10);
+  const digest = sample
+    .map((c) => `[${c.topic}] Q: ${c.front} -> A: ${c.back}`)
+    .join('\n')
+    .slice(0, 6000);
+
+  const prompt = `Create a fast, high-yield pre-game cram summary so a student can refresh their memory right before playing a timed quiz game.
+- Course / Deck: ${params.courseName}
+- Topics covered: ${topics.join(', ')}
+- Sample flashcards/questions from the deck:
+${digest}
+
+Return ONLY valid JSON (no markdown):
+{
+  "headline": "Punchy 1-sentence motivational overview",
+  "keyPoints": [
+    {
+      "topic": "Topic name",
+      "summary": "Short 1-line overview of this topic",
+      "bullets": [
+        "Crisp high-yield bullet fact #1 (include key term, mechanism, or distinction)",
+        "Crisp high-yield bullet fact #2",
+        "Crisp high-yield bullet fact #3",
+        "Crisp high-yield bullet fact #4 (optional exam trap or contrast)"
+      ],
+      "memoryHook": "Short 1-line mnemonic or mental trick"
+    }
+  ]
+}
+Include 4 to 6 keyPoints covering the main topics, each with 3 to 4 crisp scannable bullets.`;
 
   const { text, providerUsed, modelUsed } = await callAiRaw(
     params.settings,
     [{ role: 'user', content: prompt }],
     {
       systemInstruction:
-        'You create concise, high-retention spaced-repetition flashcards. Output strictly valid JSON.',
+        'You are Voxa, an expert study coach writing ultra-clear, scannable bullet-point pre-game cheat sheets. Output strictly valid JSON.',
       jsonMode: true,
-      temperature: 0.5,
+      temperature: 0.4,
     }
   );
 
-  const parsed = extractJson<
-    | { cards?: Array<Record<string, unknown>> }
-    | Array<Record<string, unknown>>
-  >(text);
+  const parsed = extractJson<Partial<TopicCramSummary>>(text);
+  const keyPoints: TopicCramPoint[] = Array.isArray(parsed.keyPoints)
+    ? parsed.keyPoints
+        .filter((p) => p && p.topic && (p.summary || (Array.isArray(p.bullets) && p.bullets.length > 0)))
+        .map((p) => {
+          const rawBullets = Array.isArray(p.bullets)
+            ? p.bullets.map((b) => String(b).trim()).filter(Boolean)
+            : [];
+          const summaryText = String(p.summary || rawBullets[0] || '').trim();
+          const bullets =
+            rawBullets.length > 0
+              ? rawBullets
+              : summaryText
+                  .split(/(?<=[.;])\s+/)
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+          return {
+            topic: String(p.topic).trim(),
+            summary: summaryText,
+            bullets,
+            memoryHook: p.memoryHook ? String(p.memoryHook).trim() : undefined,
+          };
+        })
+    : [];
 
-  const rawList = Array.isArray(parsed) ? parsed : parsed.cards || [];
-  const now = new Date().toISOString();
-
-  const cards: Flashcard[] = rawList
-    .filter((c) => c && typeof c.front === 'string' && typeof c.back === 'string')
-    .map((c, idx) => ({
-      id: `fc-${Date.now()}-${idx}`,
-      topic: String(c.topic || params.topic),
-      front: String(c.front),
-      back: String(c.back),
-      mnemonic: c.mnemonic ? String(c.mnemonic) : undefined,
-      easeFactor: 2.5,
-      intervalDays: 0,
-      repetitions: 0,
-      nextReviewAt: now,
-    }));
-
-  if (cards.length === 0) {
-    throw new Error('Could not generate flashcards right now. Please try again.');
-  }
-
-  return { data: cards, providerUsed, modelUsed };
+  return {
+    data: {
+      headline:
+        parsed.headline || `Quick high-yield refresher for ${params.courseName}!`,
+      keyPoints:
+        keyPoints.length > 0
+          ? keyPoints
+          : topics.slice(0, 4).map((t) => ({
+              topic: t,
+              summary: `Key concepts and distinctions in ${t}.`,
+              bullets: [
+                `Review core definitions and mechanisms in ${t}.`,
+                `Watch for look-alike terms and contrast pairs.`,
+              ],
+            })),
+    },
+    providerUsed,
+    modelUsed,
+  };
 }
 
 export async function analyzeStudyMaterial(params: {
@@ -757,50 +1006,58 @@ function buildOfflineStudyPlan(params: {
   targetScore: string;
   examDate: string;
   dailyMinutes: number;
+  unitCount?: number;
+  tasksPerUnit?: number;
+  questionsPerQuiz?: number;
+  customUnitTopics?: string[];
 }): StudyPlan {
   const now = Date.now();
-  const block = Math.max(10, Math.round(params.dailyMinutes / 3));
+  const unitCount = Math.max(1, Math.min(12, params.unitCount || 5));
+  const tasksPerUnit = Math.max(1, Math.min(6, params.tasksPerUnit || 3));
+  const block = Math.max(10, Math.round(params.dailyMinutes / tasksPerUnit));
+  const taskTemplates: Array<{
+    suffix: string;
+    type: 'reading' | 'quiz' | 'flashcards' | 'review';
+  }> = [
+    { suffix: 'Core Concept Review', type: 'reading' },
+    { suffix: 'Targeted Practice Quiz', type: 'quiz' },
+    { suffix: 'Active Recall Flashcards', type: 'flashcards' },
+    { suffix: 'Applied Case Drill', type: 'quiz' },
+    { suffix: 'Rapid Synthesis Review', type: 'review' },
+    { suffix: 'Mastery Check Quiz', type: 'quiz' },
+  ];
+
   return {
     id: `plan-${now}`,
     examName: params.examName,
+    questionsPerQuiz: params.questionsPerQuiz || 5,
     targetScore: params.targetScore,
     examDate: params.examDate,
     dailyMinutes: params.dailyMinutes,
     createdAt: new Date().toISOString(),
-    summary: `Focused study sprint for ${params.examName} targeting ${params.targetScore}.`,
-    days: [1, 2, 3].map((d) => ({
-      id: `d-${now}-${d}`,
-      dayNumber: d,
-      label: `Day ${d} — ${
-        d === 1 ? 'Foundations' : d === 2 ? 'Applied Practice' : 'Mock & Review'
-      }`,
-      focusTopic: params.examName,
-      tasks: [
-        {
-          id: `t-${now}-${d}-1`,
-          title: `Core concept review (${params.examName})`,
-          topic: params.examName,
-          durationMinutes: block,
-          type: 'reading',
-          completed: false,
-        },
-        {
-          id: `t-${now}-${d}-2`,
-          title: 'Targeted practice quiz',
-          topic: params.examName,
-          durationMinutes: block,
-          type: 'quiz',
-          completed: false,
-        },
-        {
-          id: `t-${now}-${d}-3`,
-          title: 'Spaced-repetition flashcards',
-          topic: params.examName,
-          durationMinutes: block,
-          type: 'flashcards',
-          completed: false,
-        },
-      ],
-    })),
+    summary: `Focused ${unitCount}-unit study roadmap for ${params.examName} targeting ${params.targetScore}.`,
+    days: Array.from({ length: unitCount }, (_, idx) => {
+      const unitNum = idx + 1;
+      const focusTopic =
+        params.customUnitTopics?.[idx]?.trim() ||
+        `${params.examName} — Part ${unitNum}`;
+      return {
+        id: `d-${now}-${unitNum}`,
+        dayNumber: unitNum,
+        label: `Unit ${unitNum} — ${focusTopic}`,
+        focusTopic,
+        tasks: Array.from({ length: tasksPerUnit }, (__, tIdx) => {
+          const tmpl = taskTemplates[tIdx % taskTemplates.length];
+          return {
+            id: `t-${now}-${unitNum}-${tIdx + 1}`,
+            title: `${tmpl.suffix} (${focusTopic})`,
+            topic: focusTopic,
+            durationMinutes: block,
+            type: tmpl.type,
+            completed: false,
+          };
+        }),
+      };
+    }),
   };
 }
