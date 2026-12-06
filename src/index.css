@@ -5,11 +5,29 @@
   :root {
     --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
     --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body {
     font-family: var(--font-sans);
     background-color: #FFFBF5;
+    color: #0F172A;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  html.dark body {
+    background-color: #0B0E17;
+    color: #F1F5F9;
+  }
+
+  html.dark select,
+  html.dark option {
+    background-color: #131826;
+    color: #F1F5F9;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -121,4 +139,53 @@
 
 .animate-float-3d-b {
   animation: float3dB 5s ease-in-out 0.6s infinite;
+}
+
+@keyframes modalPop {
+  0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-modal-pop {
+  animation: modalPop 0.18s ease-out forwards;
+}
+
+/* Subtle, tasteful 3D Card entrance & tactile hover */
+@keyframes card3dEnter {
+  0% {
+    opacity: 0;
+    transform: perspective(1100px) rotateX(9deg) translateY(14px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1100px) rotateX(0deg) translateY(0px) scale(1);
+  }
+}
+
+.animate-card-3d-enter {
+  animation: card3dEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center bottom;
+}
+
+.card-3d-interactive {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.card-3d-interactive:hover {
+  transform: translateY(-2px);
+}
+
+.card-3d-interactive:active {
+  transform: translateY(0px) scale(0.992);
+}
+
+@keyframes progressShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+
+.animate-progress-shimmer {
+  animation: progressShimmer 1.6s ease-in-out infinite;
 }
