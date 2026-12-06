@@ -4,8 +4,12 @@ import {
   ArrowRight,
   Camera,
   CheckCircle2,
+  ChevronDown,
   FileUp,
   FolderOpen,
+  Minus,
+  Plus,
+  SlidersHorizontal,
   Sparkles,
   UploadCloud,
   Zap,
@@ -78,6 +82,27 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   const [loadingStep, setLoadingStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Journey Structure Customization (full user liberty)
+  const [unitCount, setUnitCount] = useState(5);
+  const [tasksPerUnit, setTasksPerUnit] = useState(3);
+  const [questionsPerQuiz, setQuestionsPerQuiz] = useState(5);
+  const [showUnitTopics, setShowUnitTopics] = useState(false);
+  const [customUnitTopics, setCustomUnitTopics] = useState<string[]>(
+    Array(5).fill('')
+  );
+
+  const updateUnitCount = (next: number) => {
+    const clamped = Math.max(1, Math.min(12, Math.round(next || 1)));
+    setUnitCount(clamped);
+    setCustomUnitTopics((prev) => {
+      if (prev.length === clamped) return prev;
+      if (prev.length < clamped) {
+        return [...prev, ...Array(clamped - prev.length).fill('')];
+      }
+      return prev.slice(0, clamped);
+    });
+  };
+
   const handleFileObject = async (file: File) => {
     setError(null);
     if (file.type.startsWith('image/')) {
@@ -139,8 +164,8 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     onUpdateSettings(patch);
     onComplete({
       plan: pack.plan,
-      questions: pack.questions,
-      flashcards: pack.flashcards,
+      questions: pack.questions.map((q) => ({ ...q, courseId: pack.plan.id })),
+      flashcards: pack.flashcards.map((c) => ({ ...c, courseId: pack.plan.id })),
     });
   };
 
@@ -191,10 +216,13 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         };
       }
 
-      setLoadingStep(`Creating your ${finalTopic} biome map...`);
+      setLoadingStep(`Creating your ${unitCount}-unit ${finalTopic} biome map...`);
       const examDate = new Date(Date.now() + 14 * 86400000)
         .toISOString()
         .slice(0, 10);
+
+      const cleanedUnitTopics = customUnitTopics.slice(0, unitCount);
+      const firstCustomTopic = cleanedUnitTopics[0]?.trim() || finalTopic;
 
       const [planRes, quizRes] = await Promise.all([
         generateStudyPlan({
@@ -204,20 +232,34 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           examDate,
           dailyMinutes: 30,
           materialContext: uploadedFile?.text,
+          unitCount,
+          tasksPerUnit,
+          questionsPerQuiz,
+          customUnitTopics: cleanedUnitTopics,
         }),
         generateQuizQuestions({
           settings: updatedSettings,
           examName: finalTopic,
-          topic: finalTopic,
+          topic: firstCustomTopic,
           difficulty: 'adaptive',
-          count: 5,
+          count: Math.min(10, questionsPerQuiz),
           materialContext: uploadedFile?.text,
         }).catch(() => null),
       ]);
 
+      const finalPlan: StudyPlan = {
+        ...planRes.data,
+        questionsPerQuiz,
+        ...(savedMaterial ? { materialId: savedMaterial.id } : {}),
+      };
+      const taggedQuestions = quizRes?.data.map((q) => ({
+        ...q,
+        courseId: finalPlan.id,
+      }));
+
       onComplete({
-        plan: planRes.data,
-        questions: quizRes?.data,
+        plan: finalPlan,
+        questions: taggedQuestions,
         material: savedMaterial,
       });
     } catch {
@@ -228,14 +270,14 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   };
 
   const cardClass = settings.darkMode
-    ? 'bg-slate-900 border-slate-800'
+    ? 'bg-[#131826] border-slate-800/90 shadow-lg shadow-black/25'
     : 'bg-white border-stone-200/90 shadow-sm';
 
   return (
     <div
       className={`min-h-screen transition-colors ${
         settings.darkMode
-          ? 'bg-[#0E1019] text-slate-100'
+          ? 'bg-[#0B0E17] text-slate-100'
           : 'bg-[#FFFBF5] text-slate-900'
       }`}
     >
@@ -247,8 +289,8 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         />
       )}
 
-      {/* Top Studio Header */}
-      <header className="max-w-5xl mx-auto px-5 pt-6 pb-2 flex items-center justify-between">
+      {/* Top Studio Header — Full-Width Responsive */}
+      <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 border-b-2 border-indigo-800 flex items-center justify-center text-white">
             <Sparkles className="w-4 h-4" />
@@ -268,7 +310,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             onClick={onCancel}
             className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
               settings.darkMode
-                ? 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                ? 'bg-[#131826] border-slate-800 text-slate-300 hover:bg-slate-800'
                 : 'bg-white border-stone-200 text-slate-600 hover:bg-stone-100'
             }`}
           >
@@ -278,26 +320,26 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         )}
       </header>
 
-      {/* Spacious 2-Column Studio Grid */}
-      <main className="max-w-5xl mx-auto px-5 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN (7 cols): Drag-Drop Upload + Custom Topic + Voxa Setup */}
+      {/* Full-Width Responsive 2-Column Studio Grid */}
+      <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-7 items-start">
+        {/* LEFT COLUMN (8 cols): Drag-Drop Upload + Custom Topic + Intuitive Structure Setup */}
         <form
           onSubmit={handleStart}
-          className={`lg:col-span-7 rounded-3xl border-2 p-6 sm:p-7 space-y-6 ${cardClass}`}
+          className={`lg:col-span-8 rounded-3xl border-2 p-5 sm:p-6 space-y-4 ${cardClass}`}
         >
-          <div className="flex items-center gap-4">
-            <VoxaMascot mood="happy" attitude={attitude} size="md" />
+          <div className="flex items-center gap-3.5">
+            <VoxaMascot mood="happy" attitude={attitude} size="sm" />
             <div>
-              <h1 className="font-display font-extrabold text-2xl tracking-tight">
+              <h1 className="font-display font-extrabold text-xl sm:text-2xl tracking-tight leading-snug">
                 Drop your material or pick a topic
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 PDFs, lecture slides, handwritten notebook photos, or just type any subject!
               </p>
             </div>
           </div>
 
-          {/* Interactive Drag-and-Drop Zone */}
+          {/* Interactive Drag-and-Drop Zone (Compact so full studio fits on screen) */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -305,7 +347,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={handleDrop}
-            className={`rounded-2xl border-2 border-dashed p-6 text-center transition-all ${
+            className={`rounded-2xl border-2 border-dashed p-4 sm:p-5 text-center transition-all ${
               dragging
                 ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/15 scale-[1.01]'
                 : uploadedFile
@@ -403,10 +445,278 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               placeholder="e.g., Developmental Zoology, NCLEX, Calculus, Constitutional Law..."
               className={`w-full px-4 py-3.5 rounded-2xl border-2 text-sm font-semibold focus:outline-none focus:border-indigo-500 transition-colors ${
                 settings.darkMode
-                  ? 'bg-slate-800 border-slate-700 text-white placeholder-slate-500'
+                  ? 'bg-[#1B2236]/80 border-slate-700/80 text-white placeholder-slate-400'
                   : 'bg-stone-50 border-stone-200 text-slate-900 placeholder-slate-400'
               }`}
             />
+          </div>
+
+          {/* Beginner-Friendly Journey Structure Customizer */}
+          <div
+            className={`rounded-2xl border p-4 space-y-3.5 ${
+              settings.darkMode
+                ? 'bg-[#0F1422] border-slate-800'
+                : 'bg-stone-50/80 border-stone-200/90'
+            }`}
+          >
+            {/* Header + 1-Click Study Pace Presets */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                Study Plan Size
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { label: '⚡ Quick Cram', u: 3, l: 2, q: 5 },
+                  { label: '🎯 Balanced', u: 5, l: 3, q: 5 },
+                  { label: '🏆 Deep Mastery', u: 8, l: 4, q: 10 },
+                ].map((preset) => {
+                  const isMatch =
+                    unitCount === preset.u &&
+                    tasksPerUnit === preset.l &&
+                    questionsPerQuiz === preset.q;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        updateUnitCount(preset.u);
+                        setTasksPerUnit(preset.l);
+                        setQuestionsPerQuiz(preset.q);
+                      }}
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all ${
+                        isMatch
+                          ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                          : settings.darkMode
+                          ? 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-indigo-500'
+                          : 'bg-white border-stone-200 text-slate-600 hover:border-indigo-300'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3 Clean, Distinct Stepper Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* Stepper 1: Units */}
+              <div
+                className={`rounded-2xl border p-3 flex flex-col justify-between gap-2 ${
+                  settings.darkMode
+                    ? 'bg-[#131826] border-slate-800'
+                    : 'bg-white border-stone-200/90'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-extrabold">Units (Chapters)</div>
+                  <div className="text-[10px] text-slate-400">
+                    Stages on your map (1–12)
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => updateUnitCount(unitCount - 1)}
+                    disabled={unitCount <= 1}
+                    aria-label="Decrease units"
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors ${
+                      settings.darkMode
+                        ? 'bg-slate-800 border-slate-700 hover:border-indigo-500'
+                        : 'bg-stone-50 border-stone-200 hover:border-indigo-400'
+                    }`}
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={12}
+                    value={unitCount}
+                    onChange={(e) => updateUnitCount(Number(e.target.value))}
+                    aria-label="Number of units"
+                    className="w-12 text-center font-display font-extrabold text-base bg-transparent focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateUnitCount(unitCount + 1)}
+                    disabled={unitCount >= 12}
+                    aria-label="Increase units"
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors ${
+                      settings.darkMode
+                        ? 'bg-slate-800 border-slate-700 hover:border-indigo-500'
+                        : 'bg-stone-50 border-stone-200 hover:border-indigo-400'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Stepper 2: Lessons per Unit */}
+              <div
+                className={`rounded-2xl border p-3 flex flex-col justify-between gap-2 ${
+                  settings.darkMode
+                    ? 'bg-[#131826] border-slate-800'
+                    : 'bg-white border-stone-200/90'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-extrabold">Lessons per Unit</div>
+                  <div className="text-[10px] text-slate-400">
+                    {unitCount * tasksPerUnit} total lessons (1–6 each)
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTasksPerUnit((t) => Math.max(1, t - 1))}
+                    disabled={tasksPerUnit <= 1}
+                    aria-label="Decrease lessons per unit"
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors ${
+                      settings.darkMode
+                        ? 'bg-slate-800 border-slate-700 hover:border-indigo-500'
+                        : 'bg-stone-50 border-stone-200 hover:border-indigo-400'
+                    }`}
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={6}
+                    value={tasksPerUnit}
+                    onChange={(e) =>
+                      setTasksPerUnit(
+                        Math.max(1, Math.min(6, Number(e.target.value) || 1))
+                      )
+                    }
+                    aria-label="Lessons per unit"
+                    className="w-12 text-center font-display font-extrabold text-base bg-transparent focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setTasksPerUnit((t) => Math.min(6, t + 1))}
+                    disabled={tasksPerUnit >= 6}
+                    aria-label="Increase lessons per unit"
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors ${
+                      settings.darkMode
+                        ? 'bg-slate-800 border-slate-700 hover:border-indigo-500'
+                        : 'bg-stone-50 border-stone-200 hover:border-indigo-400'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Stepper 3: Quiz Length */}
+              <div
+                className={`rounded-2xl border p-3 flex flex-col justify-between gap-2 ${
+                  settings.darkMode
+                    ? 'bg-[#131826] border-slate-800'
+                    : 'bg-white border-stone-200/90'
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-extrabold">Quiz Length</div>
+                  <div className="text-[10px] text-slate-400">
+                    Questions per quiz (3–25)
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setQuestionsPerQuiz((q) => Math.max(3, q - 1))}
+                    disabled={questionsPerQuiz <= 3}
+                    aria-label="Decrease quiz questions"
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors ${
+                      settings.darkMode
+                        ? 'bg-slate-800 border-slate-700 hover:border-indigo-500'
+                        : 'bg-stone-50 border-stone-200 hover:border-indigo-400'
+                    }`}
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    min={3}
+                    max={25}
+                    value={questionsPerQuiz}
+                    onChange={(e) =>
+                      setQuestionsPerQuiz(
+                        Math.max(3, Math.min(25, Number(e.target.value) || 5))
+                      )
+                    }
+                    aria-label="Questions per quiz"
+                    className="w-12 text-center font-display font-extrabold text-base bg-transparent focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setQuestionsPerQuiz((q) => Math.min(25, q + 1))}
+                    disabled={questionsPerQuiz >= 25}
+                    aria-label="Increase quiz questions"
+                    className={`w-8 h-8 rounded-xl border flex items-center justify-center disabled:opacity-40 transition-colors ${
+                      settings.darkMode
+                        ? 'bg-slate-800 border-slate-700 hover:border-indigo-500'
+                        : 'bg-stone-50 border-stone-200 hover:border-indigo-400'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Collapsible Per-Unit Specific Topics Drawer */}
+            <div className="pt-2 border-t border-stone-200/70 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowUnitTopics((s) => !s)}
+                className="w-full flex items-center justify-between text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                <span>
+                  Choose specific topic for each unit (optional —{' '}
+                  {customUnitTopics.filter((t) => t.trim()).length}/{unitCount} set)
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${
+                    showUnitTopics ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {showUnitTopics && (
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                  {Array.from({ length: unitCount }, (_, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="text-[11px] font-extrabold text-indigo-500 w-12 shrink-0">
+                        Unit {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={customUnitTopics[idx] || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setCustomUnitTopics((prev) => {
+                            const next = [...prev];
+                            next[idx] = val;
+                            return next;
+                          });
+                        }}
+                        placeholder="Auto-fill by AI"
+                        className={`flex-1 min-w-0 px-3 py-1.5 rounded-xl border text-xs focus:outline-none focus:border-indigo-500 ${
+                          settings.darkMode
+                            ? 'bg-[#1B2236]/80 border-slate-700/80 text-white placeholder-slate-500'
+                            : 'bg-white border-stone-200 text-slate-900 placeholder-slate-400'
+                        }`}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Attitude + Language Selectors */}
@@ -484,8 +794,8 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           </button>
         </form>
 
-        {/* RIGHT COLUMN (5 cols): 1-Click Instant Exam Packs + Saved Courses */}
-        <div className="lg:col-span-5 space-y-5">
+        {/* RIGHT COLUMN (4 cols): 1-Click Instant Exam Packs + Saved Courses */}
+        <div className="lg:col-span-4 space-y-4">
           {/* Instant Exam Packs */}
           <div className={`rounded-3xl border-2 p-5 space-y-3.5 ${cardClass}`}>
             <div className="flex items-center justify-between">
