@@ -508,7 +508,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
   };
 
   const cardClass = darkMode
-    ? 'bg-slate-900 border-slate-800'
+    ? 'bg-[#131826] border-slate-800/90 shadow-lg shadow-black/20'
     : 'bg-white border-stone-200/90 shadow-xs';
 
   const latestAssistantMsg = [...messages]
