@@ -332,7 +332,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           if (!spoken) {
             setBanterTranscribing(true);
             try {
-              spoken = await transcribeAudioBlob(blob);
+              spoken = await transcribeAudioBlob(blob, settings.tutorLanguage);
             } finally {
               setBanterTranscribing(false);
             }

@@ -121,9 +121,12 @@ export async function synthesizeNeuralSpeech(params: {
   return pcm16ToWav(pcmBytes, sampleRate);
 }
 
+const NON_LATIN_CJK_REGEX = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\u1100-\u11FF]/;
+
 export async function transcribeWithWhisper(params: {
   audioBlob: Blob;
   fileName?: string;
+  languageHint?: string;
   env: Record<string, string | undefined>;
 }): Promise<string> {
   const groqKey = getServerKey('groq', params.env);
@@ -131,33 +134,57 @@ export async function transcribeWithWhisper(params: {
     throw new Error('Missing GROQ_API_KEY for Whisper transcription');
   }
 
-  const form = new FormData();
-  form.append('file', params.audioBlob, params.fileName || 'voice.webm');
-  form.append('model', 'whisper-large-v3-turbo');
-  form.append('temperature', '0');
-  form.append('response_format', 'json');
+  const hint = (params.languageHint || 'taglish').toLowerCase();
+  const isEnglishOnly = hint === 'english' || hint === 'en';
+  const isPureTagalog = hint === 'tagalog' || hint === 'tl';
 
-  const res = await fetch(
-    'https://api.groq.com/openai/v1/audio/transcriptions',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-      },
-      body: form,
+  const whisperPrompt = isEnglishOnly
+    ? 'Natural English student study conversation. Keep output strictly in English Latin letters.'
+    : 'Natural Filipino Taglish and English student conversation in Latin script. Common words: Pake ko, Hindi, Bakit, Oo, Sige, Wait lang, Explain mo ulit, Gets ko na, Grabe, Quiz me.';
+
+  const callWhisper = async (forcedLang?: string): Promise<string> => {
+    const form = new FormData();
+    form.append('file', params.audioBlob, params.fileName || 'voice.webm');
+    form.append('model', 'whisper-large-v3-turbo');
+    form.append('temperature', '0');
+    form.append('response_format', 'json');
+    form.append('prompt', whisperPrompt);
+    if (forcedLang) {
+      form.append('language', forcedLang);
     }
-  );
 
-  const data = (await res.json().catch(() => null)) as {
-    text?: string;
-    error?: { message?: string };
-  } | null;
+    const res = await fetch(
+      'https://api.groq.com/openai/v1/audio/transcriptions',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: form,
+      }
+    );
 
-  if (!res.ok) {
-    throw new Error(data?.error?.message || `Whisper HTTP ${res.status}`);
+    const data = (await res.json().catch(() => null)) as {
+      text?: string;
+      error?: { message?: string };
+    } | null;
+
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `Whisper HTTP ${res.status}`);
+    }
+
+    return (data?.text || '').trim();
+  };
+
+  const initialLang = isEnglishOnly ? 'en' : isPureTagalog ? 'tl' : undefined;
+  let text = await callWhisper(initialLang);
+
+  // Guard against Whisper misclassifying short Tagalog/Taglish phrases (e.g. "Pake ko", "Hindi")
+  // as Japanese Katakana or Korean Hangul — automatically re-transcribe locked to Tagalog ('tl')!
+  if (text && NON_LATIN_CJK_REGEX.test(text)) {
+    text = await callWhisper(isEnglishOnly ? 'en' : 'tl');
   }
 
-  const text = (data?.text || '').trim();
   // Filter well-known Whisper blank-audio hallucinations
   const hallucinations = new Set([
     'thank you.',

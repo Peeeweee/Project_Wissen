@@ -263,7 +263,10 @@ export const TutorView: React.FC<TutorViewProps> = ({
           if (!transcript) {
             setTranscribing(true);
             try {
-              transcript = await transcribeAudioBlob(blob);
+              transcript = await transcribeAudioBlob(
+                blob,
+                settings.tutorLanguage
+              );
               sttMs = Math.round(performance.now() - sttStart);
             } catch (err) {
               setMicError(

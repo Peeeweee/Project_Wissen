@@ -337,7 +337,10 @@ export async function speakAsVoxa(
 /**
  * Transcribes recorded microphone audio using OpenAI Whisper Large v3 Turbo (/api/ai/stt on Groq)
  */
-export async function transcribeAudioBlob(blob: Blob): Promise<string> {
+export async function transcribeAudioBlob(
+  blob: Blob,
+  languageHint?: string
+): Promise<string> {
   const formData = new FormData();
   const ext = blob.type.includes('mp4')
     ? 'm4a'
@@ -345,6 +348,9 @@ export async function transcribeAudioBlob(blob: Blob): Promise<string> {
     ? 'ogg'
     : 'webm';
   formData.append('audio', blob, `voice.${ext}`);
+  if (languageHint) {
+    formData.append('language', languageHint);
+  }
 
   const res = await fetch('/api/ai/stt', {
     method: 'POST',

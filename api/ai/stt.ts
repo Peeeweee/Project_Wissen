@@ -32,9 +32,14 @@ export default async function handler(req: Request): Promise<Response> {
         ? audio.name
         : 'recording.webm';
 
+    const langField = formData.get('language');
+    const languageHint =
+      typeof langField === 'string' && langField.trim() ? langField.trim() : undefined;
+
     const text = await transcribeWithWhisper({
       audioBlob: audio,
       fileName,
+      languageHint,
       env,
     });
 
