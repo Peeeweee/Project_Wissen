@@ -17,15 +17,46 @@ export async function extractTextFromFile(file: File): Promise<{
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
     const pages: string[] = [];
 
-    const maxPages = Math.min(pdf.numPages, 40);
+    const maxPages = Math.min(pdf.numPages, 60);
     for (let i = 1; i <= maxPages; i++) {
       const page = await pdf.getPage(i);
       const textContent = await page.getTextContent();
-      const pageText = textContent.items
-        .map((item) => ('str' in item ? item.str : ''))
-        .join(' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+
+      // Reconstruct lines using PDF Y-coordinates so numbered questions & answer keys stay cleanly structured
+      const lines: string[] = [];
+      let currentLine = '';
+      let lastY: number | null = null;
+
+      for (const rawItem of textContent.items) {
+        if (!('str' in rawItem)) continue;
+        const str = rawItem.str;
+        const y: number | null =
+          Array.isArray(rawItem.transform) && typeof rawItem.transform[5] === 'number'
+            ? rawItem.transform[5]
+            : lastY;
+
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+          if (currentLine.trim()) lines.push(currentLine.trim());
+          currentLine = str;
+        } else {
+          currentLine += (currentLine && str && !currentLine.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+        }
+
+        if (rawItem.hasEOL) {
+          if (currentLine.trim()) lines.push(currentLine.trim());
+          currentLine = '';
+          lastY = null;
+        } else {
+          lastY = y;
+        }
+      }
+      if (currentLine.trim()) lines.push(currentLine.trim());
+
+      const pageText = lines
+        .map((l) => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join('\n');
+
       if (pageText) {
         pages.push(pageText);
       }
@@ -34,7 +65,7 @@ export async function extractTextFromFile(file: File): Promise<{
     const fullText = pages.join('\n\n').trim();
     if (!fullText) {
       throw new Error(
-        'No readable text found in this PDF (it may be a scanned image). Try pasting text directly.'
+        'No selectable text found in this PDF (it may be a scanned image). Try snapping/uploading a photo of the page for Gemini Vision OCR, or paste the text directly.'
       );
     }
     return { text: fullText, fileType: 'pdf' };
