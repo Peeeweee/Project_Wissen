@@ -11,6 +11,8 @@ import {
   Zap,
 } from 'lucide-react';
 import type { NavTab } from '../types';
+import type { FocusTimerController } from '../hooks/useFocusTimer';
+import { FocusStudioMenu } from './FocusStudioMenu';
 
 interface LayoutProps {
   activeTab: NavTab;
@@ -22,6 +24,13 @@ interface LayoutProps {
   dueFlashcardsCount: number;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  focusTimer: FocusTimerController;
+  focusStudioOpen: boolean;
+  onToggleFocusStudio: () => void;
+  onCloseFocusStudio: () => void;
+  dailyGoalMinutes: number;
+  activeExamName: string;
+  onTeachVoxa?: (prompt: string) => void;
   children: React.ReactNode;
 }
 
@@ -45,23 +54,68 @@ export const Layout: React.FC<LayoutProps> = ({
   dueFlashcardsCount,
   darkMode,
   onToggleDarkMode,
+  focusTimer,
+  focusStudioOpen,
+  onToggleFocusStudio,
+  onCloseFocusStudio,
+  dailyGoalMinutes,
+  activeExamName,
+  onTeachVoxa,
   children,
 }) => {
+  const showAmbient =
+    focusTimer.ambientThemeEnabled &&
+    (focusTimer.isAmbientActive || focusStudioOpen);
+  const ambientTheme = focusTimer.activeTheme;
+  const focusProgressPct =
+    focusTimer.totalPhaseSeconds > 0
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              (1 - focusTimer.secondsLeft / focusTimer.totalPhaseSeconds) * 100
+            )
+          )
+        )
+      : 0;
+
   return (
     <div
-      className={`min-h-screen flex flex-col transition-colors duration-200 ${
-        darkMode ? 'bg-[#11131C] text-slate-100' : 'bg-[#FFFBF5] text-slate-900'
+      style={
+        showAmbient
+          ? {
+              backgroundColor: darkMode
+                ? ambientTheme.darkBg
+                : ambientTheme.lightBg,
+              backgroundImage: darkMode
+                ? ambientTheme.darkGlow
+                : ambientTheme.lightGlow,
+            }
+          : undefined
+      }
+      className={`min-h-screen flex flex-col transition-all duration-700 ${
+        darkMode ? 'bg-[#0B0E17] text-slate-100' : 'bg-[#FFFBF5] text-slate-900'
       }`}
     >
       {/* Clean Sticky Top Header */}
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-md ${
+        style={
+          showAmbient
+            ? {
+                backgroundColor: darkMode
+                  ? ambientTheme.darkHeaderBg
+                  : ambientTheme.lightHeaderBg,
+              }
+            : undefined
+        }
+        className={`sticky top-0 z-30 border-b backdrop-blur-md transition-colors duration-700 ${
           darkMode
-            ? 'bg-[#11131C]/90 border-slate-800/90'
+            ? 'bg-[#0B0E17]/90 border-slate-800/80'
             : 'bg-[#FFFBF5]/90 border-stone-200/80'
         }`}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand (Click to view 3D Home Landing Page) */}
           <button
             onClick={() => (onOpenLanding ? onOpenLanding() : onSelectTab('journey'))}
@@ -80,7 +134,7 @@ export const Layout: React.FC<LayoutProps> = ({
           <nav
             className={`hidden sm:flex items-center gap-1 p-1 rounded-2xl border ${
               darkMode
-                ? 'bg-slate-900 border-slate-800'
+                ? 'bg-[#131826] border-slate-800/90 shadow-md shadow-black/20'
                 : 'bg-white border-stone-200/90 shadow-2xs'
             }`}
           >
@@ -119,10 +173,22 @@ export const Layout: React.FC<LayoutProps> = ({
 
           {/* Right Compact Stats & Controls */}
           <div className="flex items-center gap-2">
+            {/* Global App-Wide Focus Timer Pill & Studio Popover */}
+            <FocusStudioMenu
+              timer={focusTimer}
+              open={focusStudioOpen}
+              onToggleOpen={onToggleFocusStudio}
+              onClose={onCloseFocusStudio}
+              dailyGoalMinutes={dailyGoalMinutes}
+              activeExamName={activeExamName}
+              darkMode={darkMode}
+              onTeachVoxa={onTeachVoxa}
+            />
+
             <div
               className={`hidden md:flex items-center gap-3 px-3 py-1.5 rounded-xl border text-xs font-extrabold ${
                 darkMode
-                  ? 'bg-slate-900 border-slate-800'
+                  ? 'bg-[#131826] border-slate-800/90'
                   : 'bg-white border-stone-200'
               }`}
             >
@@ -141,7 +207,7 @@ export const Layout: React.FC<LayoutProps> = ({
               title={darkMode ? 'Light mode' : 'Dark mode'}
               className={`p-2 rounded-xl border transition-colors ${
                 darkMode
-                  ? 'bg-slate-900 border-slate-800 text-amber-300 hover:bg-slate-800'
+                  ? 'bg-[#131826] border-slate-800/90 text-amber-300 hover:bg-slate-800'
                   : 'bg-white border-stone-200 text-slate-600 hover:bg-stone-100'
               }`}
             >
@@ -154,7 +220,7 @@ export const Layout: React.FC<LayoutProps> = ({
               aria-label="Open Settings"
               className={`p-2 rounded-xl border transition-colors ${
                 darkMode
-                  ? 'bg-slate-900 border-slate-800 text-slate-300 hover:border-indigo-500'
+                  ? 'bg-[#131826] border-slate-800/90 text-slate-300 hover:border-indigo-500'
                   : 'bg-white border-stone-200 text-slate-600 hover:border-indigo-400'
               }`}
             >
@@ -162,10 +228,21 @@ export const Layout: React.FC<LayoutProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Seamless Live Focus Progress Rail under Header */}
+        {(focusTimer.running ||
+          focusTimer.secondsLeft !== focusTimer.totalPhaseSeconds) && (
+          <div className="w-full h-[3px] bg-black/5 dark:bg-white/5 overflow-hidden">
+            <div
+              className={`h-full bg-gradient-to-r ${ambientTheme.barGradient} transition-all duration-700`}
+              style={{ width: `${Math.max(2, focusProgressPct)}%` }}
+            />
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 sm:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 sm:pb-12">
         {children}
       </main>
 
@@ -173,7 +250,7 @@ export const Layout: React.FC<LayoutProps> = ({
       <nav
         className={`sm:hidden fixed bottom-0 inset-x-0 z-30 border-t px-4 py-2 flex items-center justify-around backdrop-blur-md ${
           darkMode
-            ? 'bg-[#11131C]/95 border-slate-800'
+            ? 'bg-[#0B0E17]/95 border-slate-800/90'
             : 'bg-[#FFFBF5]/95 border-stone-200'
         }`}
       >
