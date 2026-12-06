@@ -45,9 +45,15 @@ function loadInitialState(): PersistedState {
     settings: DEFAULT_SETTINGS,
     studyPlan: STARTER_STUDY_PLAN,
     savedCourses: [STARTER_STUDY_PLAN],
-    questions: STARTER_QUESTIONS,
+    questions: STARTER_QUESTIONS.map((q) => ({
+      ...q,
+      courseId: STARTER_STUDY_PLAN.id,
+    })),
     attempts: STARTER_ATTEMPTS,
-    flashcards: STARTER_FLASHCARDS,
+    flashcards: STARTER_FLASHCARDS.map((c) => ({
+      ...c,
+      courseId: STARTER_STUDY_PLAN.id,
+    })),
     materials: STARTER_MATERIALS,
     chat: STARTER_CHAT,
     weakAreas: {
@@ -217,7 +223,13 @@ export function useWissenStore() {
       patch: Partial<
         Pick<
           StudyPlan,
-          'examName' | 'iconId' | 'targetScore' | 'examDate' | 'dailyMinutes' | 'summary'
+          | 'examName'
+          | 'iconId'
+          | 'targetScore'
+          | 'examDate'
+          | 'dailyMinutes'
+          | 'questionsPerQuiz'
+          | 'summary'
         >
       >
     ) => {
@@ -341,6 +353,21 @@ export function useWissenStore() {
     }));
   }, []);
 
+  const updateFlashcard = useCallback(
+    (
+      cardId: string,
+      patch: Partial<Pick<Flashcard, 'topic' | 'front' | 'back' | 'mnemonic'>>
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        flashcards: prev.flashcards.map((c) =>
+          c.id === cardId ? { ...c, ...patch } : c
+        ),
+      }));
+    },
+    []
+  );
+
   const addMaterial = useCallback((material: StudyMaterial) => {
     setState((prev) => ({
       ...prev,
@@ -433,6 +460,7 @@ export function useWissenStore() {
     addFlashcards,
     rateFlashcard,
     deleteFlashcard,
+    updateFlashcard,
     addMaterial,
     deleteMaterial,
     appendChatMessages,
